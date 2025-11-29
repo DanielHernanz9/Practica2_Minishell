@@ -15,14 +15,6 @@ Despues de hacer las modificaciones:
 
 Para bajar los commit de los demas git pull.
 
-COMO COMPILAR LA LIBRERIA
-
-1. Compilar el fichero .c en un objeto (sin enlazar):
-    gcc -c libreria.c                   //-o libreria.o (esto no hace falta)
-    gcc -c libreria.c -Wall -Wextra -o libreria.o
-2. Una vez se tiene el fichero .o, se enlaza la libreria estatica:
-    ar -rv liblibreria.a libreria.o
-3. Compilar test (el programa que usa la libreria, sin enlazar):
-    gcc -c test.c -o test.o
-4. Se enlaza test con la libreria
-    gcc test.o -L. -llibreria -o test
+COMO COMPILAR LA MINISHELL
+1. gcc -c minishell.c -o minishell.o
+2. gcc minishell.o -no-pie -L. -lparser -o minishell
