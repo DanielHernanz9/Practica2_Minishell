@@ -1,2 +1,6 @@
 test
 test.o
+minishell.o
+minishell
+libparser.a
+parser.h

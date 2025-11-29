@@ -1,1 +1,9 @@
-head: cannot open 'pepe' for reading: No such file or directory
+total 76
+-rw-r--r-- 1 usuario usuario 20730 Nov 29 16:51 libparser.a
+-rwxr-xr-x 1 usuario usuario 26424 Nov 29 19:49 minishel
+-rw-r--r-- 1 usuario usuario  2721 Nov 29 19:49 minishell.c
+-rw-r--r-- 1 usuario usuario  4280 Nov 29 19:49 minishell.o
+-rw-r--r-- 1 usuario usuario   267 Nov 29 16:51 parser.h
+-rw-r--r-- 1 usuario usuario   856 Nov 29 17:23 readme.md
+-rwxr-xr-x 1 usuario usuario     0 Nov 29 19:50 salida.txt
+-rw-r--r-- 1 usuario usuario   879 Nov 29 16:51 test.c
