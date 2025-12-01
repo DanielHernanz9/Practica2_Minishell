@@ -1,17 +1,18 @@
+#include "parser.h"
 #include <stdio.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/wait.h>
-#include "parser.h"
 #include <signal.h>
-
+#include <stdlib.h>
 
 int main(void) {
 
 	char buf[1024];
 	tline * line;
-	int i,j,fd,stdin_copy,stdout_copy,stderr_copy;
-    pid_t pid;
+	int i,j,k,fd,stdin_copy,stdout_copy,stderr_copy;
+    pid_t * pid;
+    int ** pipe_fd;
 
 	printf("msh> ");	
     
@@ -21,7 +22,17 @@ int main(void) {
 
 	while (fgets(buf, 1024, stdin)) {
 		
-		line = tokenize(buf);
+	    line = tokenize(buf);
+
+        pid = malloc(line->ncommands * sizeof(pid_t));
+        
+        if(line->ncommands > 1){
+            pipe_fd = malloc((line->ncommands - 1) * sizeof(int *));
+
+            for (i = 0; i < line->ncommands - 1; i++){
+                pipe_fd[i] = malloc(2 * sizeof(int));
+            }
+        }
         
         //Guardar copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
         
@@ -37,7 +48,6 @@ int main(void) {
 
             fd=open(line->redirect_input,O_RDONLY);
 
-            
             dup2(fd,0); //Redireccionar la entrada estandar
             close(fd);
 		}
@@ -45,8 +55,6 @@ int main(void) {
 			printf("redirección de salida: %s\n", line->redirect_output);
 
             fd=open(line->redirect_output,O_WRONLY | O_CREAT | O_TRUNC);
-
-            
 
             dup2(fd,1); //Redireccionar la salida estandar
             close(fd);
@@ -56,8 +64,6 @@ int main(void) {
 
             fd=open(line->redirect_error,O_WRONLY);
 
-            
-
             dup2(fd,2); //Redireccionar la salida de error
             close(fd);
 
@@ -65,21 +71,67 @@ int main(void) {
 		if (line->background) {
 			printf("comando a ejecutarse en background\n");
 		} 
+
+        /*
+        for (j = 0; j < line->ncommands - 1; j++){
+            pipe(pipe_fd[j]);
+        }
+        */
         
-        //Creamos proceso hijo
-       pid=fork();
-       if (pid<0){
+        pipe(pipe_fd[0]);
 
-        fprintf(stderr,"Error al crear el proceso hijo");
-       }
-       else if (pid == 0){ //Proceso Hijo
+        for (i = 0; i < line->ncommands; i++){
+            pid[i] = fork();
 
-        execvp(line->commands[0].filename,line->commands[0].argv);
+            if (pid[i] < 0){
+                fprintf(stderr,"Error al crear el proceso hijo");
+            }
+            else if (pid[i] == 0){
+                if (line->ncommands == 2){
+                    if (i == 0){        //Si es el primer mandato
+                        close(pipe_fd[i][0]);
+                        dup2(pipe_fd[i][1], 1);
+                        close(pipe_fd[i][1]);
+                    }
+                    else{               //Si es el segundo mandato
+                        close(pipe_fd[i - 1][1]);
+                        dup2(pipe_fd[i - 1][0], 0);
+                        close(pipe_fd[i - 1][0]);
+                        
+                    }
+                }
+                else if(line-> ncommands > 2){
+                    if(i == 0){
+                    close(pipe_fd[i][0]);
+                    //FILE * first_pid_write = fdopen(pipe_fd[i][1], O_WRONLY);
+                    dup2(pipe_fd[i][1], 1);
+                    }
+                    else if(i == line->ncommands - 1){
+                        close(pipe_fd[i - 1][1]);
+                        //FILE * last_pid_read = fdopen(pipe_fd[i - 1][0], O_RDONLY);
+                        dup2(pipe_fd[i - 1][0], 0);
+                    }
+                    else{
+                        close(pipe_fd[i][0]);
+                        close(pipe_fd[i - 1][1]);
+                        //FILE * medium_pid_write = fdopen(pipe_fd[i][1], O_WRONLY);
+                        //FILE * medium_pid_read = fdopen(pipe_fd[i - 1][0], O_RDONLY);
+                        dup2(pipe_fd[i][1], 1);
+                        dup2(pipe_fd[i - 1][0], 0);
+                    }
+                }
+                execvp(line->commands[i].filename,line->commands[i].argv);
+            }
+        }
 
+        for(k = 0; k < line-> ncommands - 1; k++){
+            close(pipe_fd[k][0]);
+            close(pipe_fd[k][1]);
+        }
 
-       }else{ //Proceso padre
-
-        waitpid(pid,NULL,0);//Esperamos por el proceso hijo
+        for(k = 0; k < line->ncommands; k++){
+            waitpid(pid[k], NULL, 0);                    
+        }
 
         //Restauramos los descriptores de fichero de entrada,salida,error
         dup2(stdin_copy, 0);
@@ -90,9 +142,21 @@ int main(void) {
         close(stdout_copy);
         close(stderr_copy);
 
+       /* pid=fork();
 
 
+       if (pid<0){
 
+        fprintf(stderr,"Error al crear el proceso hijo");
+       }
+       else if (pid == 0){ //Proceso Hijo
+
+        execvp(line->commands[0].filename,line->commands[0].argv);
+
+
+       } */
+
+        
         for (i=0; i<line->ncommands; i++) {
 			printf("orden %d (%s):\n", i, line->commands[i].filename);
 			for (j=0; j<line->commands[i].argc; j++) {
@@ -103,7 +167,6 @@ int main(void) {
       
         printf("msh> ");
 
-		} //end else padre
 	}
 	return 0;
 }
