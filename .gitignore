@@ -4,3 +4,4 @@ minishell.o
 minishell
 libparser.a
 parser.h
+salida.txt
