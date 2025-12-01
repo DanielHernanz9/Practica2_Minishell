@@ -1,10 +1,10 @@
 total 84
 -rwxr--r-- 1 usuario usuario   111 Dec  1 17:47 compila.sh
 -rw-r--r-- 1 usuario usuario 20730 Nov 29 16:51 libparser.a
--rwxr-xr-x 1 usuario usuario 26472 Dec  1 18:06 minishell
--rw-r--r-- 1 usuario usuario  4267 Dec  1 18:06 minishell.c
--rw-r--r-- 1 usuario usuario  5328 Dec  1 18:06 minishell.o
+-rwxr-xr-x 1 usuario usuario 26472 Dec  1 19:46 minishell
+-rw-r--r-- 1 usuario usuario  4946 Dec  1 19:46 minishell.c
+-rw-r--r-- 1 usuario usuario  6128 Dec  1 19:46 minishell.o
 -rw-r--r-- 1 usuario usuario   267 Nov 29 16:51 parser.h
 -rw-r--r-- 1 usuario usuario   856 Nov 29 17:23 readme.md
--rw-r--r-- 1 usuario usuario     0 Dec  1 18:07 salida.txt
+-rw-r--r-- 1 usuario usuario     0 Dec  1 19:53 salida.txt
 -rw-r--r-- 1 usuario usuario   879 Nov 29 16:51 test.c

@@ -10,7 +10,8 @@ int main(void) {
 
 	char buf[1024];
 	tline * line;
-	int i,j,k,fd,stdin_copy,stdout_copy,stderr_copy;
+	int i,j,k,l;        //Indices de for
+    int fd,stdin_copy,stdout_copy,stderr_copy;
     pid_t * pid;
     int ** pipe_fd;
 
@@ -84,28 +85,51 @@ int main(void) {
             }
             else if (pid[i] == 0){
                 if(line-> ncommands > 1){
-                    if(i == 0){
-                    close(pipe_fd[i][0]);
-                    //FILE * first_pid_write = fdopen(pipe_fd[i][1], O_WRONLY);
-                    dup2(pipe_fd[i][1], 1);
-                    }
-                    else if(i == line->ncommands - 1){
-                        close(pipe_fd[i - 1][1]);
-                        //FILE * last_pid_read = fdopen(pipe_fd[i - 1][0], O_RDONLY);
-                        dup2(pipe_fd[i - 1][0], 0);
-                    }
-                    else{
+
+                    /*Array de pipes:
+                    i: es el pipe siguiente al proceso actual
+                    i-1: es el pipe anterior al proceso actual*/
+
+                    if(i == 0){     //Si el proceso actual es el primer comando de la línea: 
                         close(pipe_fd[i][0]);
-                        close(pipe_fd[i - 1][1]);
-                        //FILE * medium_pid_write = fdopen(pipe_fd[i][1], O_WRONLY);
-                        //FILE * medium_pid_read = fdopen(pipe_fd[i - 1][0], O_RDONLY);
-                        dup2(pipe_fd[i][1], 1);
-                        dup2(pipe_fd[i - 1][0], 0);
+                        dup2(pipe_fd[i][1], 1); //Se redirige la salida estándar al extremo de escritura del pipe
+                        
+                        //Es importante cerrar todos los descriptores de fichero que no se vayan a usar.
+                        //Por eso, una vez se hace dup2, se cierran todos los pipes.
+                        //De hecho, si esto no se hace en todos los mandatos se producen interbloqueos.
+                        for (j = 0; j < line->ncommands - 1; j++){
+                            for (k = 0; k < line->ncommands - 1; k++){
+                                close(pipe_fd[j][k]);
+                            }
+                        }    
+
                     }
+                    else if(i == line->ncommands - 1){ //Si el proceso actual es el último de la línea
+                        close(pipe_fd[i -1][1]);
+                        dup2(pipe_fd[i - 1][0], 0); //Se redirige la entrada estándar al extremo del array
+
+                        for (j = 0; j < line->ncommands - 1; j++){
+                            for (k = 0; k < line->ncommands - 1; k++){
+                                close(pipe_fd[j][k]);
+                        }
+                    }  
                 }
-                execvp(line->commands[i].filename,line->commands[i].argv);
+                else{          //Si el proceso actual está en una posición media en la línea:
+                    close(pipe_fd[i - 1][1]);
+                    close(pipe_fd[i][0]);
+                    dup2(pipe_fd[i - 1][0], 0); //Se redirige la entrada estándar al extremo de lectura del pipe del anterior
+                    dup2(pipe_fd[i][1], 1); //Se redirige la salida estándar al extremo de escritura del pipe siguiente.
+
+                    for (j = 0; j < line->ncommands - 1; j++){
+                        for (k = 0; k < line->ncommands - 1; k++){
+                            close(pipe_fd[j][k]);
+                        }
+                    }  
+                }
             }
+                execvp(line->commands[i].filename,line->commands[i].argv);
         }
+    }
 
         for(k = 0; k < line-> ncommands - 1; k++){
             close(pipe_fd[k][0]);
@@ -124,21 +148,6 @@ int main(void) {
         close(stdin_copy);
         close(stdout_copy);
         close(stderr_copy);
-
-       /* pid=fork();
-
-
-       if (pid<0){
-
-        fprintf(stderr,"Error al crear el proceso hijo");
-       }
-       else if (pid == 0){ //Proceso Hijo
-
-        execvp(line->commands[0].filename,line->commands[0].argv);
-
-
-       } */
-
         
         for (i=0; i<line->ncommands; i++) {
 			printf("orden %d (%s):\n", i, line->commands[i].filename);
