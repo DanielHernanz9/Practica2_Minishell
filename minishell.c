@@ -72,13 +72,9 @@ int main(void) {
 			printf("comando a ejecutarse en background\n");
 		} 
 
-        /*
         for (j = 0; j < line->ncommands - 1; j++){
             pipe(pipe_fd[j]);
         }
-        */
-        
-        pipe(pipe_fd[0]);
 
         for (i = 0; i < line->ncommands; i++){
             pid[i] = fork();
@@ -87,20 +83,7 @@ int main(void) {
                 fprintf(stderr,"Error al crear el proceso hijo");
             }
             else if (pid[i] == 0){
-                if (line->ncommands == 2){
-                    if (i == 0){        //Si es el primer mandato
-                        close(pipe_fd[i][0]);
-                        dup2(pipe_fd[i][1], 1);
-                        close(pipe_fd[i][1]);
-                    }
-                    else{               //Si es el segundo mandato
-                        close(pipe_fd[i - 1][1]);
-                        dup2(pipe_fd[i - 1][0], 0);
-                        close(pipe_fd[i - 1][0]);
-                        
-                    }
-                }
-                else if(line-> ncommands > 2){
+                if(line-> ncommands > 1){
                     if(i == 0){
                     close(pipe_fd[i][0]);
                     //FILE * first_pid_write = fdopen(pipe_fd[i][1], O_WRONLY);
