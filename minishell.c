@@ -25,21 +25,22 @@ int main(void) {
 		
 	    line = tokenize(buf);
 
-        pid = malloc(line->ncommands * sizeof(pid_t));
+        pid = malloc(line->ncommands * sizeof(pid_t)); //Crear un array dinamico de tipo pid_t por cada comando de la linea
         
-        if(line->ncommands > 1){
-            pipe_fd = malloc((line->ncommands - 1) * sizeof(int *));
+        if(line->ncommands > 1){ //Si hay más de un comando en la linea:
+
+            pipe_fd = malloc((line->ncommands - 1) * sizeof(int *)); //Array de punteros a enteros
 
             for (i = 0; i < line->ncommands - 1; i++){
-                pipe_fd[i] = malloc(2 * sizeof(int));
+                pipe_fd[i] = malloc(2 * sizeof(int)); //Reservamos en cada posición del array 2 posiciones, que representarán los fd del respectivo pipe 
             }
         }
         
         //Guardar copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
         
         stdin_copy=dup(0); //Guardamos una copia del descriptor de fichero que originalmente apunta a la entrada estandar
-        stdout_copy=dup(1); //Guardamos una copia del descriptor de fichero
-        stderr_copy=dup(2); //Guardamos una copia del descriptor de fichero
+        stdout_copy=dup(1); //Guardamos una copia del descriptor de fichero de la salida éstandar
+        stderr_copy=dup(2); //Guardamos una copia del descriptor de fichero de la salida de error
 
 		if (line==NULL) { 
 			continue;
@@ -77,14 +78,16 @@ int main(void) {
             pipe(pipe_fd[j]);
         }
 
-        for (i = 0; i < line->ncommands; i++){
-            pid[i] = fork();
+        for (i = 0; i < line->ncommands; i++){ //Recorremos cada comando de la linea
+
+            pid[i] = fork(); //Para la ejecución de cada comando creamos un hijo
 
             if (pid[i] < 0){
                 fprintf(stderr,"Error al crear el proceso hijo");
             }
-            else if (pid[i] == 0){
-                if(line-> ncommands > 1){
+            else if (pid[i] == 0){ //Proceso hijo
+                
+                if(line-> ncommands > 1){ //Si hay más de un comando en la línea
 
                     /*Array de pipes:
                     i: es el pipe siguiente al proceso actual
