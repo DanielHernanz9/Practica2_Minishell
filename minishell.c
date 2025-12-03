@@ -5,6 +5,41 @@
 #include <sys/wait.h>
 #include <signal.h>
 #include <stdlib.h>
+#include <string.h>
+
+
+char* man_cd(tcommand *command){
+    
+    char *cwd; //current working directory
+
+    if (command->argc < 2){ //Si hemos recibido el mandato cd sin argumentos
+        char* home=getenv("HOME"); //Obtenemos el escritorio home
+
+        if (home==NULL){
+            fprintf(stderr,"cd: El directorio HOME no se encuentra\n");
+            return NULL;
+        }
+
+        if (chdir(home) !=0 ){//Devuelve 0 si no ha ocurrido ningún error o -1 si falló
+
+            fprintf(stderr, "Ha ocurrido un error al ejecutar el mandato cd\n");
+            return NULL;
+        }         
+
+        
+    
+    }else{
+    //Si hemos recibido el mandato cd con argumentos
+    if (chdir(command->argv[1])!=0){
+        fprintf(stderr, "Ha ocurrido un error al ejecutar el mandato cd\n");
+        return NULL;
+    }
+    }
+
+    cwd=getcwd(NULL,0);
+    return cwd;
+
+}
 
 int main(void) {
 
@@ -14,8 +49,12 @@ int main(void) {
     int fd,stdin_copy,stdout_copy,stderr_copy;
     pid_t * pid;
     int ** pipe_fd;
+    char* cwd;
 
-	printf("msh> ");	
+    //Obtenemos el directorio actual
+    cwd=getcwd(NULL,0);
+
+	printf("msh>%s ",cwd);	
     
     signal(SIGTSTP,SIG_IGN); //La minishell ignora el ctrl+z cuando lo recibe
     
@@ -34,6 +73,22 @@ int main(void) {
             for (i = 0; i < line->ncommands - 1; i++){
                 pipe_fd[i] = malloc(2 * sizeof(int)); //Reservamos en cada posición del array 2 posiciones, que representarán los fd del respectivo pipe 
             }
+        }else if ((line->ncommands == 1 )&& (strcmp(line->commands[0].argv[0],"cd") == 0)){ //En este caso se tiene que ejecutar el mandato cd de forma interna (cd se ejecuta sin pipes por eso el número de mandatos debe ser 1)
+        
+            char* new_cwd = man_cd(&line->commands[0]);
+            
+            free(pid); //No vamos a llamar a ningun proceso hijo, liberamos el array de pid
+
+            if (new_cwd != NULL) {
+                free(cwd);
+                cwd = new_cwd;
+            }
+            
+            
+            
+            printf("msh>%s ",cwd); //Imprimir el prompt, por el continue nos saltamos el printf del final
+            
+            continue; //Salta a la siguiente iteración del while
         }
         
         //Guardar copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
@@ -151,6 +206,9 @@ int main(void) {
         close(stdin_copy);
         close(stdout_copy);
         close(stderr_copy);
+
+        //Liberamos memoria
+        free(pid);
         
         for (i=0; i<line->ncommands; i++) {
 			printf("orden %d (%s):\n", i, line->commands[i].filename);
@@ -160,8 +218,9 @@ int main(void) {
 
        }
       
-        printf("msh> ");
+        printf("msh>%s ",cwd);
 
 	}
+    free(cwd);
 	return 0;
 }
