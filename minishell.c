@@ -32,7 +32,7 @@ char* man_cd(tcommand *command){
     }else{
     //Si hemos recibido el mandato cd con argumentos
     if (chdir(command->argv[1])!=0){
-        fprintf(stderr,"Error al cambiar de directorio: %s\n", strerror(errno));
+        fprintf(stderr,"Error al cambiar de directorio: %s : %s\n",command->argv[1],strerror(errno));
         return NULL;
     }
     }
@@ -77,9 +77,10 @@ int main(void) {
             
             
             free(pid); //No vamos a llamar a ningun proceso hijo, liberamos el array de pid
-
-            printf("Directorio actual: %s\n",cwd);
             
+            if (cwd){
+                printf("Directorio actual: %s\n",cwd);
+            }
             printf("msh> "); //Imprimir el prompt, por el continue nos saltamos el printf del final
             
             free(cwd);
