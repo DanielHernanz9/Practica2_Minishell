@@ -55,7 +55,7 @@ int main(void) {
 
 	printf("msh> ");	
     
-    signal(SIGTSTP,SIG_IGN); //La minishell ignora el ctrl+z cuando lo recibe
+   
     
     //signal(SIGINT,SIG_IGN); para esto hacer un manejador que mande kill?
 
@@ -138,6 +138,7 @@ int main(void) {
                 fprintf(stderr,"Error al crear el proceso hijo");
             }
             else if (pid[i] == 0){ //Proceso hijo
+                signal(SIGTSTP,SIG_DFL);
                 
                 if(line-> ncommands > 1){ //Si hay más de un comando en la línea
 
@@ -185,6 +186,9 @@ int main(void) {
                 execvp(line->commands[i].filename,line->commands[i].argv);
         }
     }
+    //  PROCESO PADRE, no llega ningún hijo por el execvp
+    
+        signal(SIGTSTP,SIG_IGN); //La minishell (Solo el proceso padre) ignora el ctrl+z cuando lo recibe
 
         for(k = 0; k < line-> ncommands - 1; k++){
             close(pipe_fd[k][0]);
@@ -192,9 +196,9 @@ int main(void) {
         }
 
         for(k = 0; k < line->ncommands; k++){
-            waitpid(pid[k], NULL, 0);                    
+            waitpid(pid[k], NULL, WUNTRACED);                    
         }
-
+        
         //Restauramos los descriptores de fichero de entrada,salida,error
         dup2(stdin_copy, 0);
         dup2(stdout_copy, 1);
