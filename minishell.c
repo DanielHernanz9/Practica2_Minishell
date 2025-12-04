@@ -8,7 +8,6 @@
 #include <string.h>
 #include <errno.h>
 
-
 char* man_cd(tcommand *command){
     
     char *cwd; //current working directory
@@ -22,48 +21,49 @@ char* man_cd(tcommand *command){
         }
 
         if (chdir(home) !=0 ){//Devuelve 0 si no ha ocurrido ningún error o -1 si falló
-
             fprintf(stderr,"Error al cambiar de directorio: %s\n", strerror(errno));
             return NULL;
         }         
-
-        
-    
-    }else{
-    //Si hemos recibido el mandato cd con argumentos
-    if (chdir(command->argv[1])!=0){
-        fprintf(stderr,"Error al cambiar de directorio: %s : %s\n",command->argv[1],strerror(errno));
-        return NULL;
     }
+    else{
+    //Si hemos recibido el mandato cd con argumentos
+        if (chdir(command->argv[1])!=0){
+            fprintf(stderr,"Error al cambiar de directorio: %s : %s\n",command->argv[1],strerror(errno));
+            return NULL;
+        }
     }
 
     cwd=getcwd(NULL,0);
     return cwd;
+}
 
+void sigchild_handler(){
+    waitpid(-1, NULL, WNOHANG);
 }
 
 int main(void) {
 
 	char buf[1024];
 	tline * line;
-	int i,j,k,l;        //Indices de for
-    int fd,stdin_copy,stdout_copy,stderr_copy;
     pid_t * pid;
+	int i,j,k;        //Indices de for
+    int fd,stdin_copy,stdout_copy,stderr_copy;
     int ** pipe_fd;
-    
 
+    signal(SIGCHLD, sigchild_handler);
 
 	printf("msh> ");	
-    
-   
     
     //signal(SIGINT,SIG_IGN); para esto hacer un manejador que mande kill?
 
 	while (fgets(buf, 1024, stdin)) {
-		
+        
 	    line = tokenize(buf);
-
         pid = malloc(line->ncommands * sizeof(pid_t)); //Crear un array dinamico de tipo pid_t por cada comando de la linea
+
+        if(line->background){
+            printf("Proceso ejecutándose en segundo plano.\n");
+        }
         
         if(line->ncommands > 1){ //Si hay más de un comando en la linea:
 
@@ -74,17 +74,14 @@ int main(void) {
             }
         }else if ((line->ncommands == 1 )&& (strcmp(line->commands[0].argv[0],"cd") == 0)){ //En este caso se tiene que ejecutar el mandato cd de forma interna (cd se ejecuta sin pipes por eso el número de mandatos debe ser 1)
             char* cwd= man_cd(&line->commands[0]);
-            
-            
             free(pid); //No vamos a llamar a ningun proceso hijo, liberamos el array de pid
             
             if (cwd){
                 printf("Directorio actual: %s\n",cwd);
             }
-            printf("msh> "); //Imprimir el prompt, por el continue nos saltamos el printf del final
-            
-            free(cwd);
 
+            printf("msh> "); //Imprimir el prompt, por el continue nos saltamos el printf del final
+            free(cwd);
             continue; //Salta a la siguiente iteración del while
         }
         
@@ -115,16 +112,10 @@ int main(void) {
 		}
 		if (line->redirect_error != NULL) {
 			printf("redirección de error: %s\n", line->redirect_error);
-
             fd=open(line->redirect_error,O_WRONLY);
-
-            dup2(fd,2); //Redireccionar la salida de error
+            dup2(fd,2); //Redireccionamos la salida de error
             close(fd);
-
 		}
-		if (line->background) {
-			printf("comando a ejecutarse en background\n");
-		} 
 
         for (j = 0; j < line->ncommands - 1; j++){
             pipe(pipe_fd[j]);
@@ -139,7 +130,7 @@ int main(void) {
             }
             else if (pid[i] == 0){ //Proceso hijo
                 signal(SIGTSTP,SIG_DFL);
-                
+
                 if(line-> ncommands > 1){ //Si hay más de un comando en la línea
 
                     /*Array de pipes:
@@ -187,6 +178,10 @@ int main(void) {
         }
     }
     //  PROCESO PADRE, no llega ningún hijo por el execvp
+
+    //Guardamos el pid en caso de que se vayan a ejecutar los mandatos en background, ya que
+    //el array pid se va a ssobreescribir en la siguiente iteración del while
+    //si queremos poder ejecutar más procesos a la vez.
     
         signal(SIGTSTP,SIG_IGN); //La minishell (Solo el proceso padre) ignora el ctrl+z cuando lo recibe
 
@@ -195,8 +190,10 @@ int main(void) {
             close(pipe_fd[k][1]);
         }
 
-        for(k = 0; k < line->ncommands; k++){
-            waitpid(pid[k], NULL, WUNTRACED);                    
+        if(! line->background){
+            for (k = 0; k < line->ncommands; k++){
+                waitpid(pid[k], NULL, WUNTRACED);
+            }
         }
         
         //Restauramos los descriptores de fichero de entrada,salida,error
@@ -211,16 +208,16 @@ int main(void) {
         //Liberamos memoria
         free(pid);
         
+        /*
         for (i=0; i<line->ncommands; i++) {
 			printf("orden %d (%s):\n", i, line->commands[i].filename);
 			for (j=0; j<line->commands[i].argc; j++) {
 				printf("  argumento %d: %s\n", j, line->commands[i].argv[j]);
 			}
-
        }
-      
+        */
+        
         printf("msh> ");
-
 	}
 	return 0;
 }
