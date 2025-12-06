@@ -8,6 +8,13 @@
 #include <string.h>
 #include <errno.h>
 
+typedef struct{
+    pid_t pid; //PID del proceso
+    int id;    //ID del job
+    char *name;
+
+}tjob;
+
 char* man_cd(tcommand *command){
     
     char *cwd; //current working directory
@@ -49,6 +56,10 @@ int main(void) {
 	int i,j,k;        //Indices de for
     int fd,stdin_copy,stdout_copy,stderr_copy;
     int ** pipe_fd;
+    int bg_job=0;
+    tjob *job_list=NULL;
+    tjob *temp;
+
 
     signal(SIGCHLD, sigchild_handler);
 
@@ -60,10 +71,24 @@ int main(void) {
         
 	    line = tokenize(buf);
         pid = malloc(line->ncommands * sizeof(pid_t)); //Crear un array dinamico de tipo pid_t por cada comando de la linea
+        
 
-        if(line->background){
-            printf("Proceso ejecutándose en segundo plano.\n");
+        if(line->background){ //Si ejecutamos el proceso en background
+        bg_job++;
+        
+        //Reservamos memoria para guardar el nuevo proceso en la lista de procesos
+        temp = realloc(job_list,bg_job*sizeof(tjob));
+        if (temp){
+
+            job_list=temp;
+        }else{
+            fprintf(stderr,"El ordenador se ha quedado sin memoria para ejecutar procesos\n");
+            exit(-1);
+
         }
+        }
+
+        
         
         if(line->ncommands > 1){ //Si hay más de un comando en la linea:
 
@@ -83,6 +108,18 @@ int main(void) {
             printf("msh> "); //Imprimir el prompt, por el continue nos saltamos el printf del final
             free(cwd);
             continue; //Salta a la siguiente iteración del while
+        }
+        if (strcmp(line->commands[0].argv[0],"jobs") == 0){
+            //Mostramos la lista de trabajos
+
+            for (i=0;i<bg_job;i++){
+
+                printf("[%d] %d                 %s\n",job_list[i].id,job_list[i].pid,job_list[i].name);
+            }
+
+            printf("msh> ");
+            continue;
+
         }
         
         //Guardar copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
@@ -183,6 +220,50 @@ int main(void) {
     //el array pid se va a ssobreescribir en la siguiente iteración del while
     //si queremos poder ejecutar más procesos a la vez.
     
+        if(line->background){
+            int total_len = 0;
+            int c,a;
+            
+            //Añadimos el job a la lista de jobs
+            job_list[bg_job-1].pid=pid[line->ncommands-1];
+            job_list[bg_job-1].id=bg_job;
+
+        
+            //Guardamos cada argumento:
+
+            //Calculamos el espacio necesario 
+            
+            for ( c = 0; c < line->ncommands; c++) { //Por cada comando hacemos
+                for (a = 0; a < line->commands[c].argc; a++) { //Por cada argumento del comando hacemos
+                    total_len += strlen(line->commands[c].argv[a]); //Calcular tamaño de los argumentos del comando c
+                    total_len += 1; // espacio
+                }
+                 if (c < line->ncommands - 1) total_len += 3; // espacio para " | "
+            }
+            total_len += 1; // terminador nulo
+
+            job_list[bg_job-1].name = malloc(total_len * sizeof(char));
+            job_list[bg_job-1].name[0] = '\0';
+
+            for (c = 0; c < line->ncommands; c++) {
+                for (a = 0; a < line->commands[c].argc; a++) {
+                    strcat(job_list[bg_job-1].name, line->commands[c].argv[a]);
+                    strcat(job_list[bg_job-1].name, " ");
+                }
+                if (c < line->ncommands - 1) {
+                    strcat(job_list[bg_job-1].name, "| ");
+                }
+            }
+
+            //Mostrar pid del proceso en Background (Se muestra el pid del ultimo proceso de la linea de mandatos)
+            printf("[%d] %d                 %s\n",job_list[bg_job-1].id,job_list[bg_job-1].pid,job_list[bg_job-1].name);
+
+
+            
+        }
+        
+
+
         signal(SIGTSTP,SIG_IGN); //La minishell (Solo el proceso padre) ignora el ctrl+z cuando lo recibe
 
         for(k = 0; k < line-> ncommands - 1; k++){
@@ -190,7 +271,7 @@ int main(void) {
             close(pipe_fd[k][1]);
         }
 
-        if(! line->background){
+        if(! line->background){ //Si el proceso no se ejecuta en segundo plano, esperamos de forma bloqueante al hijo
             for (k = 0; k < line->ncommands; k++){
                 waitpid(pid[k], NULL, WUNTRACED);
             }
