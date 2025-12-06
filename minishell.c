@@ -12,7 +12,14 @@ typedef struct{
     pid_t pid; //PID del proceso
     int id;    //ID del job
     char *name;
+    int state; //0 -> bg, 1 -> stopped
 }tjob;
+
+//VARIABLES GLOBALES
+tjob * job_list;
+tline * line;
+pid_t * pid;
+int job_counter;
 
 char* man_cd(tcommand *command){
     
@@ -43,6 +50,54 @@ char* man_cd(tcommand *command){
     return cwd;
 }
 
+void save_job(int job_c, tline * line, int new_state){
+    int total_len = 0;
+    int c, a;
+            
+    //Añadimos el job a la lista de jobs
+    job_list[job_c - 1].pid = pid[line->ncommands - 1];
+    job_list[job_c - 1].id = job_c;
+    job_list[job_c - 1].state = new_state;
+
+    //Guardamos cada argumento:
+    //Calculamos el espacio necesario para almacenar el nombre del mandato.
+            
+    for (c = 0; c < line->ncommands; c++) { //Por cada comando hacemos
+        for (a = 0; a < line->commands[c].argc; a++) { //Por cada argumento del comando hacemos
+            total_len += strlen(line->commands[c].argv[a]); //Calcular tamaño de los argumentos del comando c
+            total_len += 1; // espacio
+        }
+        if (c < line->ncommands - 1) total_len += 3; // espacio para " | "
+    }
+    total_len += 1; // terminador nulo
+
+    job_list[job_c - 1].name = malloc(total_len * sizeof(char));
+    job_list[job_c - 1].name[total_len - 1] = '\0';
+
+    for (c = 0; c < line->ncommands; c++) {
+        for (a = 0; a < line->commands[c].argc; a++) {
+            strcat(job_list[job_c- 1].name, line->commands[c].argv[a]);
+            strcat(job_list[job_c - 1].name, " ");
+        }
+        if (c < line->ncommands - 1) {
+            strcat(job_list[job_c - 1].name, "| ");
+        }
+    }
+}
+
+void sigstp_handler(){
+    job_counter++;
+    tjob * temp;
+    temp = realloc(job_list, job_counter * sizeof(tjob));
+    if(temp){
+        job_list = temp;
+    }
+    else{
+        printf("El ordenador no tiene memoria para guardar más procesos.\n");
+    }
+    save_job(job_counter, line, 1);
+}
+
 void sigchild_handler(){
     while(waitpid(-1, NULL, WNOHANG) > 0);
     signal(SIGCHLD, sigchild_handler);
@@ -52,13 +107,11 @@ int main(void) {
 
 	char * buf;
     buf = malloc(1024 * sizeof(char));
-	tline * line;
-    pid_t * pid;
 	int i,j,k;        //Indices de for
     int fd,stdin_copy, stdout_copy, stderr_copy;
     int ** pipe_fd;
-    int bg_job = 0;
-    tjob *job_list = NULL;
+    job_counter = 0;
+    job_list = NULL;
     tjob *temp = NULL;
 
     signal(SIGCHLD, sigchild_handler);
@@ -81,10 +134,10 @@ int main(void) {
         }
         
         if(line->background){ //Si ejecutamos el proceso en background
-            bg_job++;
+            job_counter++;
             
             //Reservamos memoria para guardar el nuevo proceso en la lista de procesos
-            temp = realloc(job_list, bg_job * sizeof(tjob)); //temp es un array temporal para evitar errores con el array completo.
+            temp = realloc(job_list, job_counter * sizeof(tjob)); //temp es un array temporal para evitar errores con el array completo.
             if(temp){
                 job_list = temp;
             }
@@ -117,10 +170,15 @@ int main(void) {
         if (strcmp(line->commands[0].argv[0],"jobs") == 0){
             //Mostramos la lista de trabajos
 
-            for (i = 0; i < bg_job; i++){
-                printf("[%d] %d                 %s\n", job_list[i].id, job_list[i].pid, job_list[i].name);
+            for (i = 0; i < job_counter; i++){
+                if(job_list[i].state){
+                    printf("[%d] %d Stopped                %s\n", job_list[i].id, job_list[i].pid, job_list[i].name);
+                }
+                else{
+                    printf("[%d] %d Background             %s\n", job_list[i].id, job_list[i].pid, job_list[i].name);
+                }
+                
             }
-
             printf("msh> ");
             continue;
         }
@@ -166,7 +224,7 @@ int main(void) {
                 fprintf(stderr,"Error al crear el proceso hijo");
             }
             else if (pid[i] == 0){ //Proceso hijo
-                signal(SIGTSTP,SIG_DFL);
+                signal(SIGTSTP, SIG_DFL);
 
                 if(line-> ncommands > 1){ //Si hay más de un comando en la línea
 
@@ -221,43 +279,13 @@ int main(void) {
     //si queremos poder ejecutar más procesos a la vez.
     
         if(line->background){
-            int total_len = 0;
-            int c, a;
-            
-            //Añadimos el job a la lista de jobs
-            job_list[bg_job - 1].pid = pid[line->ncommands - 1];
-            job_list[bg_job - 1].id = bg_job;
-
-            //Guardamos cada argumento:
-            //Calculamos el espacio necesario para almacenar el nombre del mandato.
-            
-            for (c = 0; c < line->ncommands; c++) { //Por cada comando hacemos
-                for (a = 0; a < line->commands[c].argc; a++) { //Por cada argumento del comando hacemos
-                    total_len += strlen(line->commands[c].argv[a]); //Calcular tamaño de los argumentos del comando c
-                    total_len += 1; // espacio
-                }
-                if (c < line->ncommands - 1) total_len += 3; // espacio para " | "
-            }
-            total_len += 1; // terminador nulo
-
-            job_list[bg_job - 1].name = malloc(total_len * sizeof(char));
-            job_list[bg_job - 1].name[total_len - 1] = '\0';
-
-            for (c = 0; c < line->ncommands; c++) {
-                for (a = 0; a < line->commands[c].argc; a++) {
-                    strcat(job_list[bg_job - 1].name, line->commands[c].argv[a]);
-                    strcat(job_list[bg_job - 1].name, " ");
-                }
-                if (c < line->ncommands - 1) {
-                    strcat(job_list[bg_job-1].name, "| ");
-                }
-            }
+            save_job(job_counter, line, 0);
 
             //Mostrar pid del proceso en Background (Se muestra el pid del ultimo proceso de la linea de mandatos)
-            printf("[%d] %d                 %s\n",job_list[bg_job - 1].id,job_list[bg_job - 1].pid,job_list[bg_job - 1].name);
+            printf("[%d] %d Background                %s\n",job_list[job_counter - 1].id,job_list[job_counter - 1].pid,job_list[job_counter - 1].name);
         }
         
-        signal(SIGTSTP,SIG_IGN); //La minishell (Solo el proceso padre) ignora el ctrl+z cuando lo recibe
+        signal(SIGTSTP, sigstp_handler); //La minishell (Solo el proceso padre) ignora el ctrl+z cuando lo recibe
 
         for(k = 0; k < line-> ncommands - 1; k++){
             close(pipe_fd[k][0]);
