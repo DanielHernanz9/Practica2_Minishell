@@ -71,8 +71,8 @@ void save_job(int job_c, tline * line, int new_state){
     }
     total_len += 1; // terminador nulo
 
-    job_list[job_c - 1].name = malloc(total_len * sizeof(char));
-    job_list[job_c - 1].name[total_len - 1] = '\0';
+    job_list[job_c - 1].name = calloc(total_len, sizeof(char)); //Reserva memoria y rellena con 0
+    
 
     for (c = 0; c < line->ncommands; c++) {
         for (a = 0; a < line->commands[c].argc; a++) {
@@ -115,6 +115,10 @@ int main(void) {
     tjob *temp = NULL;
 
     signal(SIGCHLD, sigchild_handler);
+
+    // Ignoramos Ctrl+Z por defecto (estamos en modo "prompt") (Esto evita guardar el ultimo job ejecutado al pulsar ctrl+z, sino si pulsas varias veces se guardaria
+    //muchas veces en la lista de jobs, cosa que no tiene sentido)
+    signal(SIGTSTP, SIG_IGN);
 
 	printf("msh> ");	
     
@@ -285,7 +289,7 @@ int main(void) {
             printf("[%d] %d Background                %s\n",job_list[job_counter - 1].id,job_list[job_counter - 1].pid,job_list[job_counter - 1].name);
         }
         
-        signal(SIGTSTP, sigstp_handler); //La minishell (Solo el proceso padre) ignora el ctrl+z cuando lo recibe
+        //signal(SIGTSTP, sigstp_handler); //La minishell (Solo el proceso padre) ignora el ctrl+z cuando lo recibe
 
         for(k = 0; k < line-> ncommands - 1; k++){
             close(pipe_fd[k][0]);
@@ -293,9 +297,17 @@ int main(void) {
         }
 
         if(! line->background){ //Si el proceso no se ejecuta en segundo plano, esperamos de forma bloqueante al hijo
+            
+            //Activamos el manejador justo antes de esperar
+            signal(SIGTSTP, sigstp_handler);
+            
             for (k = 0; k < line->ncommands; k++){
                 waitpid(pid[k], NULL, WUNTRACED);
             }
+            //Volvemos a ignorar ctrl+z porque ya hemos terminado de esperar
+            // y vamos a volver al prompt (msh>)
+
+            signal(SIGTSTP, SIG_IGN);
         }
         
         //Restauramos los descriptores de fichero de entrada,salida,error
