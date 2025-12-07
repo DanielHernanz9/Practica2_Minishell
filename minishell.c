@@ -88,6 +88,8 @@ void save_job(int job_c, tline * line, int new_state){
 void sigstp_handler(){
     job_counter++;
     tjob * temp;
+
+    //Aumentamos la lista de trabajos para añadir un nuevo trabajo
     temp = realloc(job_list, job_counter * sizeof(tjob));
     if(temp){
         job_list = temp;
@@ -95,6 +97,7 @@ void sigstp_handler(){
     else{
         printf("El ordenador no tiene memoria para guardar más procesos.\n");
     }
+    //Guardamos el trabajo que se ha parado (crtl+z stopped)
     save_job(job_counter, line, 1);
 }
 
@@ -289,8 +292,7 @@ int main(void) {
             printf("[%d] %d Background                %s\n",job_list[job_counter - 1].id,job_list[job_counter - 1].pid,job_list[job_counter - 1].name);
         }
         
-        //signal(SIGTSTP, sigstp_handler); //La minishell (Solo el proceso padre) ignora el ctrl+z cuando lo recibe
-
+        
         for(k = 0; k < line-> ncommands - 1; k++){
             close(pipe_fd[k][0]);
             close(pipe_fd[k][1]);
@@ -298,7 +300,7 @@ int main(void) {
 
         if(! line->background){ //Si el proceso no se ejecuta en segundo plano, esperamos de forma bloqueante al hijo
             
-            //Activamos el manejador justo antes de esperar
+            //Activamos el manejador justo antes de esperar (Queremos ir al manejador cuando al ejecutarse un proceso en foreground y le estemos esperando se pulse crtl+z para añadirlo a la lista de jobs stopped)
             signal(SIGTSTP, sigstp_handler);
             
             for (k = 0; k < line->ncommands; k++){
