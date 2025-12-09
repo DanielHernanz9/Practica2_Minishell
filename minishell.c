@@ -189,6 +189,42 @@ int main(void) {
             printf("msh> ");
             continue;
         }
+        if(strcmp(line->commands[0].argv[0], "bg") == 0){
+            int found = 0;
+
+            for (j = 0; j < job_counter; j++){
+                if(job_list[job_counter - 1].state){
+                    found++;
+                }
+            }
+
+            if(!found){
+                printf("Error: No hay procesos parados actualmente.\n");
+                printf("msh> ");
+                continue;
+            }
+            if(line->commands[0].argv[1] == NULL){
+                printf("Error: bg se llama con un argumento (ID del proceso a reanudar)\n");
+                printf("msh> ");
+                continue;
+            }
+            
+            else{
+                int job_id = atoi(line->commands[0].argv[1]);
+                /*
+                if(job_id + 1 < 0 || job_id + 1 >= job_counter){
+                    printf("Error: %s no es un valor válido como argumento de bg\n", line->commands[0].argv[1]);
+                    printf("msh> ");
+                    continue;
+                }
+                else{
+                */
+                pid_t job_pid = job_list[job_id - 1].pid;
+                kill(job_pid, SIGCONT);
+                printf("[%d] %d Background             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].pid, job_list[job_id - 1].name);
+                //}
+            }
+        }
         
         //Guardar copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
         
@@ -232,7 +268,6 @@ int main(void) {
             }
             else if (pid[i] == 0){ //Proceso hijo
                 signal(SIGTSTP, SIG_DFL);
-
                 if(line-> ncommands > 1){ //Si hay más de un comando en la línea
 
                     /*Array de pipes:
@@ -276,7 +311,7 @@ int main(void) {
                     }  
                 }
             }
-                execvp(line->commands[i].filename,line->commands[i].argv);
+            execvp(line->commands[i].filename,line->commands[i].argv);
         }
     }
     //  PROCESO PADRE, no llega ningún hijo por el execvp
@@ -292,14 +327,12 @@ int main(void) {
             printf("[%d] %d Background                %s\n",job_list[job_counter - 1].id,job_list[job_counter - 1].pid,job_list[job_counter - 1].name);
         }
         
-        
         for(k = 0; k < line-> ncommands - 1; k++){
             close(pipe_fd[k][0]);
             close(pipe_fd[k][1]);
         }
 
         if(! line->background){ //Si el proceso no se ejecuta en segundo plano, esperamos de forma bloqueante al hijo
-            
             //Activamos el manejador justo antes de esperar (Queremos ir al manejador cuando al ejecutarse un proceso en foreground y le estemos esperando se pulse crtl+z para añadirlo a la lista de jobs stopped)
             signal(SIGTSTP, sigstp_handler);
             
