@@ -85,6 +85,50 @@ void save_job(int job_c, tline * line, int new_state){
     }
 }
 
+void clean_jobs_list(){
+    int i, j, status;
+    pid_t result;
+    j = 0;
+
+    for(i = 0; i < job_counter; i++){
+        result = waitpid(job_list[i].pid, &status, WNOHANG | WUNTRACED);
+        if(result == 0 || WIFSTOPPED(status)){
+
+            if(result > 0 && WIFSTOPPED(status)){
+                job_list[i].state = 0;
+            }
+
+            if(i != j){
+                job_list[j] = job_list[i];
+            }
+
+            job_list[j].id = j + 1;
+            j++;
+        }
+        else{
+            if(job_list[i].name != NULL){
+                free(job_list[i].name);
+            }
+        }
+    }
+
+    job_counter = j;
+    if(job_counter == 0){
+        free(job_list);
+        job_list = NULL;
+    }
+    else{
+        tjob * temp = realloc(job_list, job_counter * sizeof(tjob));
+
+        if (temp){
+            job_list = temp;
+        }
+        else{
+            printf("Se ha producido un error de memoria.\n");
+        }
+    }
+}
+
 void sigstp_handler(){
     job_counter++;
     tjob * temp;
@@ -174,7 +218,10 @@ int main(void) {
             free(cwd);
             continue; //Salta a la siguiente iteración del while
         }
-        if (strcmp(line->commands[0].argv[0],"jobs") == 0){
+        if(strcmp(line->commands[0].argv[0],"jobs") == 0){
+
+            clean_jobs_list();
+
             //Mostramos la lista de trabajos
 
             for (i = 0; i < job_counter; i++){
@@ -211,18 +258,17 @@ int main(void) {
             
             else{
                 int job_id = atoi(line->commands[0].argv[1]);
-                /*
-                if(job_id + 1 < 0 || job_id + 1 >= job_counter){
+                if(job_id - 1 < 0 || job_id - 1 >= job_counter){
                     printf("Error: %s no es un valor válido como argumento de bg\n", line->commands[0].argv[1]);
                     printf("msh> ");
                     continue;
                 }
                 else{
-                */
                 pid_t job_pid = job_list[job_id - 1].pid;
                 kill(job_pid, SIGCONT);
+                job_list[job_id - 1].state = 0;
                 printf("[%d] %d Background             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].pid, job_list[job_id - 1].name);
-                //}
+                }
             }
         }
         
