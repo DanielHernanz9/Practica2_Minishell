@@ -128,7 +128,8 @@ void clean_jobs_list(){
     j = 0;
 
     for(i = 0; i < job_counter; i++){
-        result = waitpid(job_list[i].pid[job_list[i].nprocess-1], &status, WNOHANG | WUNTRACED); //El trabajo ha acabado cuando acaba el ultimo proceso de este (es decir esperamos al ultimo pid)
+        //El trabajo ha acabado cuando acaba el ultimo proceso de este (es decir esperamos al ultimo pid)
+        result = waitpid(job_list[i].pid[job_list[i].nprocess-1], &status, WNOHANG | WUNTRACED); 
         if(result == 0 || WIFSTOPPED(status)){
 
             if(result > 0 && WIFSTOPPED(status)){
@@ -242,6 +243,7 @@ int main(void) {
             free(cwd);
             continue; //Salta a la siguiente iteración del while
         }
+
         if(strcmp(line->commands[0].argv[0],"jobs") == 0){
 
             //Actualizamos la lista de jobs --> Se eliminan los trabajos que estaban en background y ya han acabado antes de mostrarlos
@@ -261,6 +263,7 @@ int main(void) {
             printf("msh> ");
             continue;
         }
+
         if(strcmp(line->commands[0].argv[0], "bg") == 0){
             int found = 0;
 
@@ -296,26 +299,24 @@ int main(void) {
                 }
             }
         }
+        
         if(strcmp(line->commands[0].argv[0],"exit")==0){ //Mandato exit
             int i,j;
             pid_t pid_to_kill;
 
             //Matamos los procesos de cada job que este en la lista de jobs
-            for (i=0;i < job_counter;i++){ //Matamos de cada job, cada proceso del job
-                for (j=0; j<job_list[i].nprocess;j++){
-                    pid_to_kill=job_list[i].pid[j];
-                    kill(pid_to_kill,SIGKILL);
+            for (i = 0; i < job_counter; i++){ //Matamos de cada job, cada proceso del job
+                for (j = 0; j < job_list[i].nprocess; j++){
+                    pid_to_kill = job_list[i].pid[j];
+                    kill(pid_to_kill, SIGKILL);
                 }
                 
-                //Liberamos memoria antes de cerrar la minishell
+                //Liberamos los arrays que contienen los tjob antes de cerrar la minishell
                 free(job_list[i].name);
-            
                 free(job_list[i].pid);
-              
             }
 
             //Liberamos memoria antes de cerrar la minishell
-
             free(job_list);
             free(buf);
             free(pid);
@@ -331,6 +332,11 @@ int main(void) {
             //Acabar de forma ordenada la minishell
             printf("Saliendo de la minishell... \n");
             exit(0);
+        }
+        if(line->commands[0].filename == NULL){
+            printf("Error: no se encuentra el mandato %s\n", line->commands[0].argv[0]);
+            printf("msh> ");
+            continue;
         }
         
         //Guardar copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
@@ -515,14 +521,12 @@ int main(void) {
         //Liberamos memoria
         free(pid);
         
-        /*
         for (i=0; i<line->ncommands; i++) {
 			printf("orden %d (%s):\n", i, line->commands[i].filename);
 			for (j=0; j<line->commands[i].argc; j++) {
 				printf("  argumento %d: %s\n", j, line->commands[i].argv[j]);
 			}
        }
-        */
         
         printf("msh> ");
 
