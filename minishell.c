@@ -124,7 +124,6 @@ void save_job(int job_c, tline * line, int new_state){
 
     job_list[job_c - 1].name = calloc(total_len, sizeof(char)); //Reserva memoria y rellena con 0
     
-
     for (c = 0; c < job_list[job_c - 1].nprocess ; c++) {
         for (a = 0; a < line->commands[c].argc; a++) {
             strcat(job_list[job_c- 1].name, line->commands[c].argv[a]);
@@ -335,7 +334,7 @@ int main(void) {
             //Liberamos los pipes solo si se ha ejecutado 2 o más comandos (Y por tanto existe más de un pipe)
             if (line->ncommands > 1){
                 for (i = 0; i < line->ncommands - 1; i++){
-                free(pipe_fd[i]);
+                    free(pipe_fd[i]);
                 }
                 free(pipe_fd);
             }
@@ -357,24 +356,46 @@ int main(void) {
         stderr_copy=dup(2); //Guardamos una copia del descriptor de fichero de la salida de error
 
 		if (line->redirect_input != NULL) {
-			printf("redirección de entrada: %s\n", line->redirect_input);
-
+            char * filename = line->redirect_input;
+			printf("redirección de entrada: %s\n", filename);
             fd = open(line->redirect_input,O_RDONLY);
 
-            dup2(fd,0); //Redireccionar la entrada estandar
-            close(fd);
+            if(fd == -1){
+                printf("%s: Error: %s\n", filename, strerror(errno));
+                printf("msh> ");
+                continue;
+            }
+            else{
+                dup2(fd,0); //Redireccionar la entrada estandar
+                close(fd);
+            }
 		}
 		if (line->redirect_output != NULL) {
-			printf("redirección de salida: %s\n", line->redirect_output);
-
+            char * filename = line->redirect_output;
+			printf("redirección de salida: %s\n", filename);
             fd = open(line->redirect_output,O_WRONLY | O_CREAT | O_TRUNC);
 
-            dup2(fd,1); //Redireccionar la salida estandar
-            close(fd);
+            if(fd == -1){
+                printf("%s: Error: %s\n", filename, strerror(errno));
+                printf("msh> ");    
+                continue;
+            }
+            else{
+                dup2(fd,1); //Redireccionar la salida estandar
+                close(fd);
+            }
+            
 		}
 		if (line->redirect_error != NULL) {
-			printf("redirección de error: %s\n", line->redirect_error);
+            char * filename = line->redirect_error;
+			printf("redirección de error: %s\n", filename);
             fd = open(line->redirect_error,O_WRONLY);
+
+            if(fd == -1){
+                printf("%s: Error: %s\n", filename, strerror(errno));
+                printf("msh> ");
+                continue;
+            }
             dup2(fd,2); //Redireccionamos la salida de error
             close(fd);
 		}
