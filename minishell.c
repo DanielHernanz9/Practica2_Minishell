@@ -58,6 +58,7 @@ void sigtstp_handler(){
     }
     else if (line != NULL && pid != NULL && line->ncommands > 0){
        kill(-pid[0], SIGTSTP);
+       //PID NEGATIVO: el kill se envía a un grupo de procesos.
     }
 }
 
