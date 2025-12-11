@@ -37,6 +37,16 @@ void sigint_handler(){
         printf("msh> ");
         fflush(stdout);
     }
+    else{
+        int k;
+        if(line != NULL && pid != NULL){
+            for(k = 0; k < line->ncommands; k++){
+                if(pid[k] > 0){
+                    kill(pid[k], SIGINT);
+                }
+            }
+        }
+    }
 }
 
 void sigtstp_handler(){
@@ -45,6 +55,9 @@ void sigtstp_handler(){
     if (prompt==1){
         printf("msh> ");
         fflush(stdout);
+    }
+    else if (line != NULL && pid != NULL && line->ncommands > 0){
+       kill(-pid[0], SIGTSTP);
     }
 }
 
@@ -167,14 +180,6 @@ void clean_jobs_list(){
     }
 }
 
-<<<<<<< HEAD
-void sigchild_handler(){
-    while(waitpid(-1, NULL, WNOHANG) > 0);
-    signal(SIGCHLD, sigchild_handler);
-}
-=======
->>>>>>> 2307a878dfbbdbffd65c913aa58e3b0a9b6ebc51
-
 int main(void) {
 
 	char * buf;
@@ -197,8 +202,8 @@ int main(void) {
     //Se ignora la señal del crtl+c (En el manejador solo se hace print para salto de linea)
     signal(SIGINT,sigint_handler);
 
-    prompt=1; //Estoy esperando a que el usuario escriba (en el prompt)
-	while (fgets(buf, 1024, stdin)) {
+    prompt = 1; //Estoy esperando a que el usuario escriba (en el prompt)
+	while(fgets(buf, 1024, stdin)){
 
         prompt=0; //Estoy ejecutando la linea de mandatos escrita por el usuario
         
@@ -289,7 +294,6 @@ int main(void) {
                 printf("msh> ");
                 continue;
             }
-            
             else{
                 int job_id = atoi(line->commands[0].argv[1]);
                 if(job_id - 1 < 0 || job_id - 1 >= job_counter){
@@ -298,10 +302,11 @@ int main(void) {
                     continue;
                 }
                 else{
-                pid_t job_pid = job_list[job_id - 1].pid[line->ncommands-1]; //Ultimo pid
-                kill(job_pid, SIGCONT);
-                job_list[job_id - 1].state = 0;
-                printf("[%d] Background             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].name);
+                    int last = job_list[job_id - 1].nprocess - 1;
+                    pid_t job_pid = job_list[job_id - 1].pid[last]; //Ultimo pid
+                    kill(job_pid, SIGCONT);
+                    job_list[job_id - 1].state = 0;
+                    printf("[%d] Background             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].name);
                 }
             }
         }
@@ -385,12 +390,9 @@ int main(void) {
                 fprintf(stderr,"Error al crear el proceso hijo");
             }
             else if (pid[i] == 0){ //Proceso hijo
+                setpgid(0, 0);
                 signal(SIGTSTP, SIG_DFL);
-                if (line->background){ //Proceso en foreground, hacemos que el hijo no ignore el ctrl+c (comportamiento por defecto)
-                    signal(SIGINT,SIG_IGN);
-                }else{
-                    signal(SIGINT,SIG_DFL);
-                }
+                signal(SIGINT, SIG_DFL);
                  
                 if(line-> ncommands > 1){ //Si hay más de un comando en la línea
 
@@ -475,7 +477,7 @@ int main(void) {
             for (k = 0; k < line->ncommands; k++){
 
                 //Con status obtenemos como terminó el hijo
-                wpid=waitpid(pid[k], &status, WUNTRACED);
+                wpid = waitpid(pid[k], &status, WUNTRACED);
                 
                 // Solo miramos el estado si waitpid encontró al hijo
                 //Si wpid es -1, significa que el sigchild_handler ya se encargó de él, por tanto asumimos que ha terminado
@@ -483,7 +485,7 @@ int main(void) {
                 //job ha quedado parado (stopped) (debido al printf de mas abajo) como si se hubiese ejecutado ctrl+z pero en realidad el job ha terminado)
                 if (wpid > 0 && WIFSTOPPED(status)){
 
-                            // Si es la primera vez que detectamos que este grupo se ha parado, lo guardamos.
+                    // Si es la primera vez que detectamos que este grupo se ha parado, lo guardamos.
                     // (En un pipe, varios procesos se paran, pero solo queremos 1 Job en la lista)
                     if (job_saved==0) {
                         job_counter++;
@@ -535,11 +537,10 @@ int main(void) {
        }
         */
         
-        
         printf("msh> ");
 
         //Hemos terminado de ejecutar, volvemos a estar esperando en el prompt a que escriba el usuario
-        prompt=1;
+        prompt = 1;
 	} //Cierre del while fgets
 	return 0;
 } //Cierre del int main
