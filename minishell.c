@@ -9,7 +9,7 @@
 #include <errno.h>
 
 typedef struct{
-    pid_t pid; //PID del proceso
+    pid_t *pid; //Array de PID de los procesos
     int id;    //ID del job
     char *name;
     int state; //0 -> bg, 1 -> stopped
@@ -52,12 +52,23 @@ char* man_cd(tcommand *command){
 
 void save_job(int job_c, tline * line, int new_state){
     int total_len = 0;
-    int c, a;
+    int c, a,p;
+    tjob * temp;
             
     //Añadimos el job a la lista de jobs
-    job_list[job_c - 1].pid = pid[line->ncommands - 1];
     job_list[job_c - 1].id = job_c;
     job_list[job_c - 1].state = new_state;
+
+    //Del job añadimos el número de procesos que tenga
+    temp = realloc(job_list[job_c-1].pid,line->ncommands*sizeof(pid_t));
+    job_list[job_c - 1].pid = temp;
+
+    //Guardamos el pid de cada proceso del job
+    for (p=0; p<line->ncommands;c++){
+
+        job_list[job_c - 1].pid[p]= line->commands[p]
+
+    }
 
     //Guardamos cada argumento:
     //Calculamos el espacio necesario para almacenar el nombre del mandato.
