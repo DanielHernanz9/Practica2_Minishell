@@ -21,6 +21,32 @@ tjob * job_list;
 tline * line;
 pid_t * pid;
 int job_counter;
+int prompt; //Variable que me indica si estoy o no en el prompt (1= Estamos esperando a que escriba el usuario 0= Se esta ejecutando una serie de comandos de un job)
+
+
+void sigchild_handler(){
+    while(waitpid(-1, NULL, WNOHANG) > 0);
+    signal(SIGCHLD, sigchild_handler);
+}
+
+void sigint_handler(){
+
+    printf("\n");
+
+    if (prompt==1){
+        printf("msh> ");
+        fflush(stdout);
+    }
+}
+
+void sigtstp_handler(){
+       printf("\n");
+
+    if (prompt==1){
+        printf("msh> ");
+        fflush(stdout);
+    }
+}
 
 char* man_cd(tcommand *command){
     
@@ -141,12 +167,6 @@ void clean_jobs_list(){
 }
 
 
-
-void sigchild_handler(){
-    while(waitpid(-1, NULL, WNOHANG) > 0);
-    signal(SIGCHLD, sigchild_handler);
-}
-
 int main(void) {
 
 	char * buf;
@@ -158,17 +178,21 @@ int main(void) {
     job_list = NULL;
     tjob *temp = NULL;
 
-    signal(SIGCHLD, sigchild_handler);
+    signal(SIGCHLD, sigchild_handler); //SIGCHLD la recibe el padre cuando un hijo cambia de estado (de en ejecución a parado por ej)
 
     // Ignoramos Ctrl+Z por defecto (estamos en modo "prompt") (Esto evita guardar el ultimo job ejecutado al pulsar ctrl+z, sino si pulsas varias veces se guardaria
     //muchas veces en la lista de jobs, cosa que no tiene sentido)
-    signal(SIGTSTP, SIG_IGN);
+    signal(SIGTSTP, sigtstp_handler);
 
-	printf("msh> ");	
-    
-    //signal(SIGINT,SIG_IGN); para esto hacer un manejador que mande kill?
+	printf("msh> ");
 
+    //Se ignora la señal del crtl+c (En el manejador solo se hace print para salto de linea)
+    signal(SIGINT,sigint_handler);
+
+    prompt=1; //Estoy esperando a que el usuario escriba (en el prompt)
 	while (fgets(buf, 1024, stdin)) {
+
+        prompt=0; //Estoy ejecutando la linea de mandatos escrita por el usuario
         
 	    line = tokenize(buf);
 
@@ -188,6 +212,9 @@ int main(void) {
             temp = realloc(job_list, job_counter * sizeof(tjob)); //temp es un array temporal para evitar errores con el array completo.
             if(temp){
                 job_list = temp;
+                //Inicializamos a null para que cuando se ejecute save_job, el realloc actue como malloc la primera vez, sino pueden ocurrir errores de segmentation fault
+                job_list[job_counter - 1].pid = NULL;
+                job_list[job_counter - 1].name = NULL;
             }
             else{
                 fprintf(stderr,"El ordenador se ha quedado sin memoria para ejecutar procesos\n");
@@ -348,6 +375,12 @@ int main(void) {
             }
             else if (pid[i] == 0){ //Proceso hijo
                 signal(SIGTSTP, SIG_DFL);
+                if (line->background){ //Proceso en foreground, hacemos que el hijo no ignore el ctrl+c (comportamiento por defecto)
+                    signal(SIGINT,SIG_IGN);
+                }else{
+                    signal(SIGINT,SIG_DFL);
+                }
+                 
                 if(line-> ncommands > 1){ //Si hay más de un comando en la línea
 
                     /*Array de pipes:
@@ -404,8 +437,12 @@ int main(void) {
         //Guardamos el pid en caso de que se vayan a ejecutar los mandatos en background, ya que
         //el array pid se va a ssobreescribir en la siguiente iteración del while
         //si queremos poder ejecutar más procesos a la vez.
-    
+        
+        //El padre de nuevo ignora las señal del crtl+c (En el manejador solo se hace print para salto de linea)
+        signal(SIGINT,sigint_handler);
+
         if(line->background){
+            
             save_job(job_counter, line, 0);
 
             //Mostrar pid del proceso en Background (Se muestra el pid del ultimo proceso de la linea de mandatos)
@@ -422,14 +459,18 @@ int main(void) {
             int job_saved = 0; //Esta variable sirve para no guardar trabajos duplicados, ya que cuando se hace ctrl+z, la señal se envia 
             //a todos los hijos y por tanto el bucle for de abajo haria tantos waitpid como hijos haya
             tjob * temp;
-            
+            pid_t wpid;
             
             for (k = 0; k < line->ncommands; k++){
 
                 //Con status obtenemos como terminó el hijo
-                waitpid(pid[k], &status, WUNTRACED);
-
-                if (WIFSTOPPED(status)){
+                wpid=waitpid(pid[k], &status, WUNTRACED);
+                
+                // Solo miramos el estado si waitpid encontró al hijo
+                //Si wpid es -1, significa que el sigchild_handler ya se encargó de él, por tanto asumimos que ha terminado
+                //y lo ignoramos (Si no hacemos esto es posible que a veces al hacer un crtl+z a un job y luego un crtl+c a otro, se muestre como que el ultimo
+                //job ha quedado parado (stopped) (debido al printf de mas abajo) como si se hubiese ejecutado ctrl+z pero en realidad el job ha terminado)
+                if (wpid > 0 && WIFSTOPPED(status)){
 
                             // Si es la primera vez que detectamos que este grupo se ha parado, lo guardamos.
                     // (En un pipe, varios procesos se paran, pero solo queremos 1 Job en la lista)
@@ -448,7 +489,7 @@ int main(void) {
                             //Guardamos el job con estado 1 (STOPPED)
                             save_job(job_counter, line, 1); 
 
-                            printf("\n[%d]+ Stopped \t\t %s\n", job_list[job_counter-1].id, job_list[job_counter-1].name);
+                            printf("[%d]+ Stopped \t\t %s\n", job_list[job_counter-1].id, job_list[job_counter-1].name);
                         }
                         else{
                             printf("Error: No se pudo reservar memoria para guardar el trabajo parado.\n");
@@ -484,6 +525,9 @@ int main(void) {
         */
         
         printf("msh> ");
+
+        //Hemos terminado de ejecutar, volvemos a estar esperando en el prompt a que escriba el usuario
+        prompt=1;
 	} //Cierre del while fgets
 	return 0;
 } //Cierre del int main
