@@ -13,6 +13,7 @@ typedef struct{
     int id;    //ID del job
     char *name;
     int state; //0 -> bg, 1 -> stopped
+    int nprocess;
 }tjob;
 
 //VARIABLES GLOBALES
@@ -52,45 +53,44 @@ char* man_cd(tcommand *command){
 
 void save_job(int job_c, tline * line, int new_state){
     int total_len = 0;
-    int c, a,p;
-    tjob * temp;
+    int c,a,p;
+    pid_t * temp;
             
     //Añadimos el job a la lista de jobs
     job_list[job_c - 1].id = job_c;
     job_list[job_c - 1].state = new_state;
+    job_list[job_c - 1].nprocess = line->ncommands;
 
     //Del job añadimos el número de procesos que tenga
-    temp = realloc(job_list[job_c-1].pid,line->ncommands*sizeof(pid_t));
+    temp = realloc(job_list[job_c - 1].pid,line->ncommands*sizeof(pid_t));
     job_list[job_c - 1].pid = temp;
 
     //Guardamos el pid de cada proceso del job
-    for (p=0; p<line->ncommands;c++){
-
-        job_list[job_c - 1].pid[p]= line->commands[p]
-
+    for (p=0; p<job_list[job_c - 1].nprocess; p++){
+        job_list[job_c - 1].pid[p]= pid[p];
     }
 
     //Guardamos cada argumento:
     //Calculamos el espacio necesario para almacenar el nombre del mandato.
             
-    for (c = 0; c < line->ncommands; c++) { //Por cada comando hacemos
+    for (c = 0; c < job_list[job_c - 1].nprocess ; c++) { //Por cada comando hacemos
         for (a = 0; a < line->commands[c].argc; a++) { //Por cada argumento del comando hacemos
             total_len += strlen(line->commands[c].argv[a]); //Calcular tamaño de los argumentos del comando c
             total_len += 1; // espacio
         }
-        if (c < line->ncommands - 1) total_len += 3; // espacio para " | "
+        if (c < job_list[job_c - 1].nprocess - 1) total_len += 3; // espacio para " | "
     }
     total_len += 1; // terminador nulo
 
     job_list[job_c - 1].name = calloc(total_len, sizeof(char)); //Reserva memoria y rellena con 0
     
 
-    for (c = 0; c < line->ncommands; c++) {
+    for (c = 0; c < job_list[job_c - 1].nprocess ; c++) {
         for (a = 0; a < line->commands[c].argc; a++) {
             strcat(job_list[job_c- 1].name, line->commands[c].argv[a]);
             strcat(job_list[job_c - 1].name, " ");
         }
-        if (c < line->ncommands - 1) {
+        if (c < job_list[job_c - 1].nprocess - 1) {
             strcat(job_list[job_c - 1].name, "| ");
         }
     }
@@ -102,7 +102,7 @@ void clean_jobs_list(){
     j = 0;
 
     for(i = 0; i < job_counter; i++){
-        result = waitpid(job_list[i].pid, &status, WNOHANG | WUNTRACED);
+        result = waitpid(job_list[i].pid[job_list[i].nprocess-1], &status, WNOHANG | WUNTRACED); //El trabajo ha acabado cuando acaba el ultimo proceso de este (es decir esperamos al ultimo pid)
         if(result == 0 || WIFSTOPPED(status)){
 
             if(result > 0 && WIFSTOPPED(status)){
@@ -140,21 +140,7 @@ void clean_jobs_list(){
     }
 }
 
-void sigstp_handler(){
-    job_counter++;
-    tjob * temp;
 
-    //Aumentamos la lista de trabajos para añadir un nuevo trabajo
-    temp = realloc(job_list, job_counter * sizeof(tjob));
-    if(temp){
-        job_list = temp;
-    }
-    else{
-        printf("El ordenador no tiene memoria para guardar más procesos.\n");
-    }
-    //Guardamos el trabajo que se ha parado (crtl+z stopped)
-    save_job(job_counter, line, 1);
-}
 
 void sigchild_handler(){
     while(waitpid(-1, NULL, WNOHANG) > 0);
@@ -231,16 +217,17 @@ int main(void) {
         }
         if(strcmp(line->commands[0].argv[0],"jobs") == 0){
 
+            //Actualizamos la lista de jobs --> Se eliminan los trabajos que estaban en background y ya han acabado antes de mostrarlos
             clean_jobs_list();
 
             //Mostramos la lista de trabajos
 
             for (i = 0; i < job_counter; i++){
                 if(job_list[i].state){
-                    printf("[%d] %d Stopped                %s\n", job_list[i].id, job_list[i].pid, job_list[i].name);
+                    printf("[%d] Stopped                %s\n", job_list[i].id, job_list[i].name);
                 }
                 else{
-                    printf("[%d] %d Background             %s\n", job_list[i].id, job_list[i].pid, job_list[i].name);
+                    printf("[%d] Background             %s\n", job_list[i].id, job_list[i].name);
                 }
                 
             }
@@ -275,12 +262,48 @@ int main(void) {
                     continue;
                 }
                 else{
-                pid_t job_pid = job_list[job_id - 1].pid;
+                pid_t job_pid = job_list[job_id - 1].pid[line->ncommands-1]; //Ultimo pid
                 kill(job_pid, SIGCONT);
                 job_list[job_id - 1].state = 0;
-                printf("[%d] %d Background             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].pid, job_list[job_id - 1].name);
+                printf("[%d] Background             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].name);
                 }
             }
+        }
+        if(strcmp(line->commands[0].argv[0],"exit")==0){ //Mandato exit
+            int i,j;
+            pid_t pid_to_kill;
+
+            //Matamos los procesos de cada job que este en la lista de jobs
+            for (i=0;i < job_counter;i++){ //Matamos de cada job, cada proceso del job
+                for (j=0; j<job_list[i].nprocess;j++){
+                    pid_to_kill=job_list[i].pid[j];
+                    kill(pid_to_kill,SIGKILL);
+                }
+                
+                //Liberamos memoria antes de cerrar la minishell
+                free(job_list[i].name);
+            
+                free(job_list[i].pid);
+              
+            }
+
+            //Liberamos memoria antes de cerrar la minishell
+
+            free(job_list);
+            free(buf);
+            free(pid);
+
+            //Liberamos los pipes solo si se ha ejecutado 2 o más comandos (Y por tanto existe más de un pipe)
+            if (line->ncommands > 1){
+                for (i = 0; i < line->ncommands - 1; i++){
+                free(pipe_fd[i]);
+                }
+                free(pipe_fd);
+            }
+
+            //Acabar de forma ordenada la minishell
+            printf("Saliendo de la minishell... \n");
+            exit(0);
         }
         
         //Guardar copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
@@ -369,19 +392,24 @@ int main(void) {
                 }
             }
             execvp(line->commands[i].filename,line->commands[i].argv);
-        }
-    }
-    //  PROCESO PADRE, no llega ningún hijo por el execvp
+            fprintf(stderr,"Error al ejecutar el mandato \n");
+            exit(1);
+    
+        } //Cierre proceso hijo
+    
+    } // Cierre del for que recorre cada comando de la linea (El padre vuelve arriba y crea el siguiente hijo)
 
-    //Guardamos el pid en caso de que se vayan a ejecutar los mandatos en background, ya que
-    //el array pid se va a ssobreescribir en la siguiente iteración del while
-    //si queremos poder ejecutar más procesos a la vez.
+        //  PROCESO PADRE, no llega ningún hijo por el execvp
+
+        //Guardamos el pid en caso de que se vayan a ejecutar los mandatos en background, ya que
+        //el array pid se va a ssobreescribir en la siguiente iteración del while
+        //si queremos poder ejecutar más procesos a la vez.
     
         if(line->background){
             save_job(job_counter, line, 0);
 
             //Mostrar pid del proceso en Background (Se muestra el pid del ultimo proceso de la linea de mandatos)
-            printf("[%d] %d Background                %s\n",job_list[job_counter - 1].id,job_list[job_counter - 1].pid,job_list[job_counter - 1].name);
+            printf("[%d] %d Background                %s\n",job_list[job_counter - 1].id,job_list[job_counter - 1].pid[line->ncommands-1],job_list[job_counter - 1].name);
         }
         
         for(k = 0; k < line-> ncommands - 1; k++){
@@ -390,16 +418,48 @@ int main(void) {
         }
 
         if(! line->background){ //Si el proceso no se ejecuta en segundo plano, esperamos de forma bloqueante al hijo
-            //Activamos el manejador justo antes de esperar (Queremos ir al manejador cuando al ejecutarse un proceso en foreground y le estemos esperando se pulse crtl+z para añadirlo a la lista de jobs stopped)
-            signal(SIGTSTP, sigstp_handler);
+            int status;
+            int job_saved = 0; //Esta variable sirve para no guardar trabajos duplicados, ya que cuando se hace ctrl+z, la señal se envia 
+            //a todos los hijos y por tanto el bucle for de abajo haria tantos waitpid como hijos haya
+            tjob * temp;
+            
             
             for (k = 0; k < line->ncommands; k++){
-                waitpid(pid[k], NULL, WUNTRACED);
-            }
-            //Volvemos a ignorar ctrl+z porque ya hemos terminado de esperar
-            // y vamos a volver al prompt (msh>)
 
-            signal(SIGTSTP, SIG_IGN);
+                //Con status obtenemos como terminó el hijo
+                waitpid(pid[k], &status, WUNTRACED);
+
+                if (WIFSTOPPED(status)){
+
+                            // Si es la primera vez que detectamos que este grupo se ha parado, lo guardamos.
+                    // (En un pipe, varios procesos se paran, pero solo queremos 1 Job en la lista)
+                    if (job_saved==0) {
+                        job_counter++;
+                        
+                        // Reasignamos memoria para guardar nuevo job
+                        temp = realloc(job_list, job_counter * sizeof(tjob));
+                        
+                        if(temp){
+                            job_list = temp;
+                            // Inicializar a NULL para evitar fallos en save_job
+                            job_list[job_counter - 1].pid = NULL;
+                            job_list[job_counter - 1].name = NULL;
+                            
+                            //Guardamos el job con estado 1 (STOPPED)
+                            save_job(job_counter, line, 1); 
+
+                            printf("\n[%d]+ Stopped \t\t %s\n", job_list[job_counter-1].id, job_list[job_counter-1].name);
+                        }
+                        else{
+                            printf("Error: No se pudo reservar memoria para guardar el trabajo parado.\n");
+                        }
+                        
+                        job_saved = 1; // Marcamos que ya hemos guardado el job stopped
+                    }
+                }
+
+            }
+            
         }
         
         //Restauramos los descriptores de fichero de entrada,salida,error
@@ -424,6 +484,6 @@ int main(void) {
         */
         
         printf("msh> ");
-	}
+	} //Cierre del while fgets
 	return 0;
-}
+} //Cierre del int main
