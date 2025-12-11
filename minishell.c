@@ -141,8 +141,6 @@ void clean_jobs_list(){
     }
 }
 
-
-
 void sigchild_handler(){
     while(waitpid(-1, NULL, WNOHANG) > 0);
     signal(SIGCHLD, sigchild_handler);
@@ -216,7 +214,7 @@ int main(void) {
             free(cwd);
             continue; //Salta a la siguiente iteración del while
         }
-
+        
         if(strcmp(line->commands[0].argv[0],"jobs") == 0){
 
             //Actualizamos la lista de jobs --> Se eliminan los trabajos que estaban en background y ya han acabado antes de mostrarlos
@@ -236,8 +234,7 @@ int main(void) {
             printf("msh> ");
             continue;
         }
-
-        if(strcmp(line->commands[0].argv[0], "bg") == 0){
+        else if(strcmp(line->commands[0].argv[0], "bg") == 0){
             int found = 0;
 
             for (j = 0; j < job_counter; j++){
@@ -272,8 +269,7 @@ int main(void) {
                 }
             }
         }
-        
-        if(strcmp(line->commands[0].argv[0],"exit")==0){ //Mandato exit
+        else if(strcmp(line->commands[0].argv[0],"exit")==0){ //Mandato exit
             int i,j;
             pid_t pid_to_kill;
 
@@ -306,8 +302,8 @@ int main(void) {
             printf("Saliendo de la minishell... \n");
             exit(0);
         }
-        if(line->commands[0].filename == NULL){
-            printf("Error: no se encuentra el mandato %s\n", line->commands[0].argv[0]);
+        else if(line->commands[0].filename == NULL){
+            printf("%s: no se encuentra el mandato %s\n", line->commands[0].argv[0], line->commands[0].argv[0]);
             printf("msh> ");
             continue;
         }
@@ -321,7 +317,7 @@ int main(void) {
 		if (line->redirect_input != NULL) {
 			printf("redirección de entrada: %s\n", line->redirect_input);
 
-            fd=open(line->redirect_input,O_RDONLY);
+            fd = open(line->redirect_input,O_RDONLY);
 
             dup2(fd,0); //Redireccionar la entrada estandar
             close(fd);
@@ -329,14 +325,14 @@ int main(void) {
 		if (line->redirect_output != NULL) {
 			printf("redirección de salida: %s\n", line->redirect_output);
 
-            fd=open(line->redirect_output,O_WRONLY | O_CREAT | O_TRUNC);
+            fd = open(line->redirect_output,O_WRONLY | O_CREAT | O_TRUNC);
 
             dup2(fd,1); //Redireccionar la salida estandar
             close(fd);
 		}
 		if (line->redirect_error != NULL) {
 			printf("redirección de error: %s\n", line->redirect_error);
-            fd=open(line->redirect_error,O_WRONLY);
+            fd = open(line->redirect_error,O_WRONLY);
             dup2(fd,2); //Redireccionamos la salida de error
             close(fd);
 		}
@@ -480,12 +476,15 @@ int main(void) {
         //Liberamos memoria
         free(pid);
         
+        /*
         for (i=0; i<line->ncommands; i++) {
 			printf("orden %d (%s):\n", i, line->commands[i].filename);
 			for (j=0; j<line->commands[i].argc; j++) {
 				printf("  argumento %d: %s\n", j, line->commands[i].argv[j]);
 			}
        }
+        */
+        
         
         printf("msh> ");
 	} //Cierre del while fgets
