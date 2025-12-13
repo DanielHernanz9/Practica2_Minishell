@@ -176,7 +176,7 @@ void clean_jobs_list(){
             job_list = temp;
         }
         else{
-            printf("Se ha producido un error de memoria.\n");
+            fprintf(stderr,"Se ha producido un error de memoria.\n");
         }
     }
 }
@@ -206,13 +206,14 @@ int main(void) {
     prompt = 1; //Estoy esperando a que el usuario escriba (en el prompt)
 	while(fgets(buf, 1024, stdin)){
 
-        prompt=0; //Estoy ejecutando la linea de mandatos escrita por el usuario
+        prompt=0; //Estoy ejecutando la linea de mandatos escrita por el usuario (Salimos del modo prompt)
         
 	    line = tokenize(buf);
 
         //Crear un array dinamico de tipo pid_t por cada comando de la linea
         if (line == NULL || line->ncommands == 0){
             printf("msh> ");
+            prompt=1;
             continue;
         }
         else{
@@ -254,6 +255,7 @@ int main(void) {
 
             printf("msh> "); //Imprimir el prompt, por el continue nos saltamos el printf del final
             free(cwd);
+            prompt = 1; //Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
             continue; //Salta a la siguiente iteración del while
         }
         
@@ -269,37 +271,67 @@ int main(void) {
                     printf("[%d] Stopped                %s\n", job_list[i].id, job_list[i].name);
                 }
                 else{
-                    printf("[%d] Background             %s\n", job_list[i].id, job_list[i].name);
+                    printf("[%d] Running             %s\n", job_list[i].id, job_list[i].name);
                 }
                 
             }
             printf("msh> ");
+            prompt = 1; //Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
+            free(pid);
             continue;
         }
         else if(strcmp(line->commands[0].argv[0], "bg") == 0){
             int found = 0;
 
             for (j = 0; j < job_counter; j++){
-                if(job_list[job_counter - 1].state){
+                if((job_list[j].state)==1){
                     found++;
                 }
             }
 
             if(!found){
-                printf("Error: No hay procesos parados actualmente.\n");
+                fprintf(stderr,"Error: No hay procesos parados actualmente.\n");
                 printf("msh> ");
+                prompt=1;
+                free(pid);
                 continue;
             }
-            if(line->commands[0].argv[1] == NULL){
-                printf("Error: bg se llama con un argumento (ID del proceso a reanudar)\n");
-                printf("msh> ");
-                continue;
+            if(line->commands[0].argc== 1){ //Si el usuario solo ha escrito bg, bg reanuda el ultimo job stopped
+                int pos;
+                pos=job_counter-1;
+                //Buscamos el último job stopped:
+                while ((pos >= 0) && ((job_list[pos].state)==0)){ //Mientras me queden trabajos en la lista y no estén stopped sigo buscando
+
+                    pos--;
+                }
+                //Si hemos salido del while y pos vale -1, entonces no hay jobs stopped
+                if (pos==-1){
+
+                    fprintf(stderr,"No hay jobs parados en este momento \n");
+
+                    printf("msh> ");
+                    prompt=1;
+                    free(pid);
+                    continue;
+                }
+                else{ //Hemos encontrado un job stopped
+                int last = job_list[pos].nprocess - 1;
+                pid_t job_pid = job_list[pos].pid[last]; //Ultimo pid
+                
+                kill(job_pid, SIGCONT);
+                job_list[pos].state = 0; //Job ejecutandose en background
+
+                printf("[%d] Running             %s\n", job_list[pos].id, job_list[pos].name);
+                }
             }
             else{
                 int job_id = atoi(line->commands[0].argv[1]);
                 if(job_id - 1 < 0 || job_id - 1 >= job_counter){
-                    printf("Error: %s no es un valor válido como argumento de bg\n", line->commands[0].argv[1]);
+                    fprintf(stderr,"Error: %s no es un valor válido como argumento de bg\n", line->commands[0].argv[1]);
+                    
                     printf("msh> ");
+                    prompt=1;
+                    free(pid);
                     continue;
                 }
                 else{
@@ -307,10 +339,12 @@ int main(void) {
                     pid_t job_pid = job_list[job_id - 1].pid[last]; //Ultimo pid
                     kill(job_pid, SIGCONT);
                     job_list[job_id - 1].state = 0;
-                    printf("[%d] Background             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].name);
+                    printf("[%d] Running             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].name);
                 }
             }
             printf("msh> ");
+            prompt = 1; //Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
+            free(pid);
             continue;
         }
         else if(strcmp(line->commands[0].argv[0],"exit")==0){ //Mandato exit
@@ -373,16 +407,22 @@ int main(void) {
             }
 
             printf("msh> ");
+            prompt = 1; //Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
+            free(pid);
             continue;
 
         }else if ((strcmp(line->commands[0].argv[0],"umask")==0) || (strcmp(line->commands[0].argv[0],"cd")==0) ){
             fprintf(stderr,"No se puede ejecutar el mandato: %s usando pipes \n",line->commands[0].argv[0]);
             printf("msh> ");
+            prompt=1;
+            free(pid);
             continue;
         }
         else if(line->commands[0].filename == NULL){
-            printf("%s: no se encuentra el mandato %s\n", line->commands[0].argv[0], line->commands[0].argv[0]);
+            fprintf(stderr,"%s: no se encuentra el mandato \n", line->commands[0].argv[0]);
             printf("msh> ");
+            prompt=1;
+            free(pid);
             continue;
         }
         
@@ -394,12 +434,19 @@ int main(void) {
 
 		if (line->redirect_input != NULL) {
             char * filename = line->redirect_input;
-			printf("redirección de entrada: %s\n", filename);
+			//printf("redirección de entrada: %s\n", filename);
             fd = open(line->redirect_input,O_RDONLY);
 
             if(fd == -1){
-                printf("%s: Error: %s\n", filename, strerror(errno));
+                fprintf(stderr,"%s: Error. %s\n", filename, strerror(errno));
+                
+                //Cerramos descriptores de fichero, si no hacemos esto los estamos dejando abiertos y luego al empezar de nuevo el while se abren mas descriptores...
+                close(stdin_copy);
+                close(stdout_copy);
+                close(stderr_copy);
+               
                 printf("msh> ");
+                prompt=1;
                 continue;
             }
             else{
@@ -413,8 +460,14 @@ int main(void) {
             fd = open(line->redirect_output,O_WRONLY | O_CREAT | O_TRUNC);
 
             if(fd == -1){
-                printf("%s: Error: %s\n", filename, strerror(errno));
+                fprintf(stderr,"%s: Error: %s\n", filename, strerror(errno));
+
+                close(stdin_copy);
+                close(stdout_copy);
+                close(stderr_copy);
+
                 printf("msh> ");    
+                prompt=1;
                 continue;
             }
             else{
@@ -425,12 +478,18 @@ int main(void) {
 		}
 		if (line->redirect_error != NULL) {
             char * filename = line->redirect_error;
-			printf("redirección de error: %s\n", filename);
+			//printf("redirección de error: %s\n", filename);
             fd = open(line->redirect_error,O_WRONLY);
 
             if(fd == -1){
-                printf("%s: Error: %s\n", filename, strerror(errno));
+                fprintf(stderr,"%s: Error: %s\n", filename, strerror(errno));
+
+                close(stdin_copy);
+                close(stdout_copy);
+                close(stderr_copy);
+
                 printf("msh> ");
+                prompt=1;
                 continue;
             }
             dup2(fd,2); //Redireccionamos la salida de error
@@ -518,7 +577,7 @@ int main(void) {
             save_job(job_counter, line, 0);
 
             //Mostrar pid del proceso en Background (Se muestra el pid del ultimo proceso de la linea de mandatos)
-            printf("[%d] %d Background                %s\n",job_list[job_counter - 1].id,job_list[job_counter - 1].pid[line->ncommands-1],job_list[job_counter - 1].name);
+            printf("[%d] %d Running                %s\n",job_list[job_counter - 1].id,job_list[job_counter - 1].pid[line->ncommands-1],job_list[job_counter - 1].name);
         }
         
         for(k = 0; k < line-> ncommands - 1; k++){
@@ -564,7 +623,7 @@ int main(void) {
                             printf("[%d]+ Stopped \t\t %s\n", job_list[job_counter-1].id, job_list[job_counter-1].name);
                         }
                         else{
-                            printf("Error: No se pudo reservar memoria para guardar el trabajo parado.\n");
+                            fprintf(stderr,"Error: No se pudo reservar memoria para guardar el trabajo parado.\n");
                         }
                         
                         job_saved = 1; // Marcamos que ya hemos guardado el job stopped
@@ -574,6 +633,8 @@ int main(void) {
             }
             
         }
+        fflush(stdout); 
+        fflush(stderr);
         
         //Restauramos los descriptores de fichero de entrada,salida,error
         dup2(stdin_copy, 0);
@@ -586,6 +647,14 @@ int main(void) {
 
         //Liberamos memoria
         free(pid);
+
+        //Liberamos los pipes si se han ejecutado más de 2 comandos
+        if (line->ncommands > 1){
+                for (i = 0; i < line->ncommands - 1; i++){
+                    free(pipe_fd[i]);
+                }
+                free(pipe_fd);
+            }
         
         /*
         for (i=0; i<line->ncommands; i++) {
@@ -599,7 +668,8 @@ int main(void) {
         printf("msh> ");
 
         //Hemos terminado de ejecutar, volvemos a estar esperando en el prompt a que escriba el usuario
-        prompt = 1;
+        prompt = 1; //Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
+
 	} //Cierre del while fgets
 	return 0;
 } //Cierre del int main
