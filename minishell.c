@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <sys/stat.h>
 
 typedef struct{
     pid_t *pid; //Array de PID de los procesos
@@ -21,7 +22,7 @@ tjob * job_list;
 tline * line;
 pid_t * pid;
 int job_counter;
-int prompt; //Variable que me indica si estoy o no en el prompt (1= Estamos esperando a que escriba el usuario 0= Se esta ejecutando una serie de comandos de un job)
+volatile int prompt; //Variable que me indica si estoy o no en el prompt (1= Estamos esperando a que escriba el usuario 0= Se esta ejecutando una serie de comandos de un job)
 
 
 void sigchild_handler(){
@@ -309,6 +310,8 @@ int main(void) {
                     printf("[%d] Background             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].name);
                 }
             }
+            printf("msh> ");
+            continue;
         }
         else if(strcmp(line->commands[0].argv[0],"exit")==0){ //Mandato exit
             int i,j;
@@ -342,6 +345,40 @@ int main(void) {
             //Acabar de forma ordenada la minishell
             printf("Saliendo de la minishell... \n");
             exit(0);
+
+        }
+        else if ((line->ncommands == 1 ) && (strcmp(line->commands[0].argv[0],"umask")==0)){ //MANDATO UMASK
+            //SOLO EN MODO OCTAL
+
+            if (line->commands[0].argc==1){ //Si el usuario solo ha puesto umask sin argumentos
+                mode_t actualUmask; //mode_t es un tipo entero para la funcion umask
+                
+                //La función umask establece un valor de umask nuevo y devuelve el anterior
+                //Para poder obtener el valor de umask actual debemos hacer esto:
+                actualUmask=umask(0);
+
+                //Restauramos el valor de umask una vez obtenido
+                umask(actualUmask);
+
+                printf("%04o\n",actualUmask); //%o imprime en formato octal, 0 indica que ponga los espacios a la izquierda con ceros, 
+                // y 4 indica que el número debe ocupar 4 caracteres de ancho como minimo
+
+            }else{
+
+                mode_t newUmask; //mode_t es un tipo entero para la funcion umask
+
+                newUmask=(mode_t) strtol(line->commands[0].argv[1],NULL,8); //Convertir el array de caracteres en un número en base octal
+                umask(newUmask);
+
+            }
+
+            printf("msh> ");
+            continue;
+
+        }else if ((strcmp(line->commands[0].argv[0],"umask")==0) || (strcmp(line->commands[0].argv[0],"cd")==0) ){
+            fprintf(stderr,"No se puede ejecutar el mandato: %s usando pipes \n",line->commands[0].argv[0]);
+            printf("msh> ");
+            continue;
         }
         else if(line->commands[0].filename == NULL){
             printf("%s: no se encuentra el mandato %s\n", line->commands[0].argv[0], line->commands[0].argv[0]);
