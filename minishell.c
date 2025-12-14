@@ -161,6 +161,9 @@ void clean_jobs_list(){
             if(job_list[i].name != NULL){
                 free(job_list[i].name);
             }
+            if(job_list[i].pid != NULL){
+                free(job_list[i].pid);
+            }
         }
     }
 
@@ -444,6 +447,18 @@ int main(void) {
                 close(stdin_copy);
                 close(stdout_copy);
                 close(stderr_copy);
+
+                //Liberamos el pid y pipe_fd ya que se van a volver a reservar en la siguiente iteracion del bucle
+                free(pid); 
+
+                if(line->ncommands > 1){
+                    // Bucle para liberar pipe_fd[i] y pipe_fd
+                    for (i = 0; i < line->ncommands - 1; i++) {
+                        free(pipe_fd[i]);
+                    }
+
+                    free(pipe_fd);
+                }
                
                 printf("msh> ");
                 prompt=1;
@@ -466,6 +481,19 @@ int main(void) {
                 close(stdout_copy);
                 close(stderr_copy);
 
+                
+                //Liberamos el pid y pipe_fd ya que se van a volver a reservar en la siguiente iteracion del bucle
+                free(pid); 
+
+                if(line->ncommands > 1){
+                    // Bucle para liberar pipe_fd[i] y pipe_fd
+                    for (i = 0; i < line->ncommands - 1; i++) {
+                        free(pipe_fd[i]);
+                    }
+
+                    free(pipe_fd);
+                }
+
                 printf("msh> ");    
                 prompt=1;
                 continue;
@@ -487,6 +515,19 @@ int main(void) {
                 close(stdin_copy);
                 close(stdout_copy);
                 close(stderr_copy);
+
+                
+                //Liberamos el pid y pipe_fd ya que se van a volver a reservar en la siguiente iteracion del bucle
+                free(pid); 
+
+                if(line->ncommands > 1){
+                    // Bucle para liberar pipe_fd[i] y pipe_fd
+                    for (i = 0; i < line->ncommands - 1; i++) {
+                        free(pipe_fd[i]);
+                    }
+
+                    free(pipe_fd);
+                }
 
                 printf("msh> ");
                 prompt=1;
