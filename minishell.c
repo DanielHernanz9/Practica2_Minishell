@@ -26,7 +26,7 @@ volatile int prompt; //Variable que me indica si estoy o no en el prompt (1= Est
 
 
 void sigchild_handler(){
-    while(waitpid(-1, NULL, WNOHANG) > 0);
+
     signal(SIGCHLD, sigchild_handler);
 }
 
@@ -38,18 +38,11 @@ void sigint_handler(){
         printf("msh> ");
         fflush(stdout);
     }
-    else{
-        int k;
-        if(line != NULL && pid != NULL){
-            for(k = 0; k < line->ncommands; k++){
-                if(pid[k] > 0){
-                    kill(pid[k], SIGINT);
-                }
-            }
-        }
+    else if (line!=NULL && pid !=NULL && line->ncommands >0){ //Se comprueba que haya procesos en ejecución
+        kill(-pid[0],SIGINT);
+        
     }
 }
-
 void sigtstp_handler(){
        printf("\n");
 
@@ -144,10 +137,10 @@ void clean_jobs_list(){
     for(i = 0; i < job_counter; i++){
         //El trabajo ha acabado cuando acaba el ultimo proceso de este (es decir esperamos al ultimo pid)
         result = waitpid(job_list[i].pid[job_list[i].nprocess-1], &status, WNOHANG | WUNTRACED); 
-        if(result == 0 || WIFSTOPPED(status)){
+        if(result == 0 || WIFSTOPPED(status)){ //El job sigue en ejecución o se ha parado
 
-            if(result > 0 && WIFSTOPPED(status)){
-                job_list[i].state = 0;
+            if(result > 0 && WIFSTOPPED(status)){ //Si se ha parado un job, actualizamos el estado
+                job_list[i].state = 1; //job stopped
             }
 
             if(i != j){
@@ -157,7 +150,12 @@ void clean_jobs_list(){
             job_list[j].id = j + 1;
             j++;
         }
-        else{
+        else{ //El proceso no sigue corriendo y no se ha parado, es decir el job ha terminado
+
+            if (WIFEXITED(status)) { //Solo imprimimos done si el proceso ha terminado naturalmente (si se hace kill de un proceso por aqui no entrara)
+                printf("[%d]+  Done                    %s\n", job_list[i].id, job_list[i].name);
+            }
+
             if(job_list[i].name != NULL){
                 free(job_list[i].name);
             }
@@ -187,7 +185,6 @@ void clean_jobs_list(){
 int main(void) {
 
 	char * buf;
-    buf = malloc(1024 * sizeof(char));
 	int i,j,k;        //Indices de for
     int fd,stdin_copy, stdout_copy, stderr_copy;
     int ** pipe_fd;
@@ -195,12 +192,15 @@ int main(void) {
     job_list = NULL;
     tjob *temp = NULL;
 
+    buf = malloc(1024 * sizeof(char));
+
     signal(SIGCHLD, sigchild_handler); //SIGCHLD la recibe el padre cuando un hijo cambia de estado (de en ejecución a parado por ej)
 
     // Ignoramos Ctrl+Z por defecto (estamos en modo "prompt") (Esto evita guardar el ultimo job ejecutado al pulsar ctrl+z, sino si pulsas varias veces se guardaria
     //muchas veces en la lista de jobs, cosa que no tiene sentido)
     signal(SIGTSTP, sigtstp_handler);
 
+    clean_jobs_list();
 	printf("msh> ");
 
     //Se ignora la señal del crtl+c (En el manejador solo se hace print para salto de linea)
@@ -215,6 +215,8 @@ int main(void) {
 
         //Crear un array dinamico de tipo pid_t por cada comando de la linea
         if (line == NULL || line->ncommands == 0){
+            
+            clean_jobs_list();
             printf("msh> ");
             prompt=1;
             continue;
@@ -256,6 +258,7 @@ int main(void) {
                 printf("Directorio actual: %s\n",cwd);
             }
 
+            clean_jobs_list();
             printf("msh> "); //Imprimir el prompt, por el continue nos saltamos el printf del final
             free(cwd);
             prompt = 1; //Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
@@ -278,6 +281,7 @@ int main(void) {
                 }
                 
             }
+            clean_jobs_list();
             printf("msh> ");
             prompt = 1; //Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
             free(pid);
@@ -294,6 +298,8 @@ int main(void) {
 
             if(!found){
                 fprintf(stderr,"Error: No hay procesos parados actualmente.\n");
+                
+                clean_jobs_list();
                 printf("msh> ");
                 prompt=1;
                 free(pid);
@@ -312,6 +318,7 @@ int main(void) {
 
                     fprintf(stderr,"No hay jobs parados en este momento \n");
 
+                    clean_jobs_list();
                     printf("msh> ");
                     prompt=1;
                     free(pid);
@@ -332,6 +339,7 @@ int main(void) {
                 if(job_id - 1 < 0 || job_id - 1 >= job_counter){
                     fprintf(stderr,"Error: %s no es un valor válido como argumento de bg\n", line->commands[0].argv[1]);
                     
+                    clean_jobs_list();
                     printf("msh> ");
                     prompt=1;
                     free(pid);
@@ -345,6 +353,8 @@ int main(void) {
                     printf("[%d] Running             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].name);
                 }
             }
+
+            clean_jobs_list();
             printf("msh> ");
             prompt = 1; //Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
             free(pid);
@@ -409,6 +419,7 @@ int main(void) {
 
             }
 
+            clean_jobs_list();
             printf("msh> ");
             prompt = 1; //Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
             free(pid);
@@ -416,6 +427,8 @@ int main(void) {
 
         }else if ((strcmp(line->commands[0].argv[0],"umask")==0) || (strcmp(line->commands[0].argv[0],"cd")==0) ){
             fprintf(stderr,"No se puede ejecutar el mandato: %s usando pipes \n",line->commands[0].argv[0]);
+            
+            clean_jobs_list();
             printf("msh> ");
             prompt=1;
             free(pid);
@@ -423,6 +436,8 @@ int main(void) {
         }
         else if(line->commands[0].filename == NULL){
             fprintf(stderr,"%s: no se encuentra el mandato \n", line->commands[0].argv[0]);
+            
+            clean_jobs_list();
             printf("msh> ");
             prompt=1;
             free(pid);
@@ -459,7 +474,8 @@ int main(void) {
 
                     free(pipe_fd);
                 }
-               
+                
+                clean_jobs_list();
                 printf("msh> ");
                 prompt=1;
                 continue;
@@ -471,8 +487,8 @@ int main(void) {
 		}
 		if (line->redirect_output != NULL) {
             char * filename = line->redirect_output;
-			printf("redirección de salida: %s\n", filename);
-            fd = open(line->redirect_output,O_WRONLY | O_CREAT | O_TRUNC);
+			//printf("redirección de salida: %s\n", filename);
+            fd = open(line->redirect_output,O_WRONLY | O_CREAT | O_TRUNC, 0666); //0666 da permisos de lectura y escritura (rw-rw-rw-)
 
             if(fd == -1){
                 fprintf(stderr,"%s: Error: %s\n", filename, strerror(errno));
@@ -494,6 +510,7 @@ int main(void) {
                     free(pipe_fd);
                 }
 
+                clean_jobs_list();
                 printf("msh> ");    
                 prompt=1;
                 continue;
@@ -529,6 +546,7 @@ int main(void) {
                     free(pipe_fd);
                 }
 
+                clean_jobs_list();
                 printf("msh> ");
                 prompt=1;
                 continue;
@@ -706,6 +724,7 @@ int main(void) {
        }
         */
         
+        clean_jobs_list();
         printf("msh> ");
 
         //Hemos terminado de ejecutar, volvemos a estar esperando en el prompt a que escriba el usuario
