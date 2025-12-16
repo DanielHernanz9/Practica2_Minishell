@@ -18,10 +18,10 @@ typedef struct{
 }tjob;
 
 //VARIABLES GLOBALES
-tjob * job_list;
-tline * line;
-pid_t * pid;
-int job_counter;
+tjob * job_list; //Lista de jobs
+tline * line;    //Linea de comandos actual, contiene información sobre los mandatos de la linea
+pid_t * pid;     //Array de pid que almacena los procesos en primer plano
+int job_counter; //Contador que indica el número total de trabajos almacenados en la lista de trabajos
 volatile int prompt; //Variable que me indica si estoy o no en el prompt (1= Estamos esperando a que escriba el usuario 0= Se esta ejecutando una serie de comandos de un job)
 
 
@@ -214,14 +214,14 @@ int main(void) {
 	    line = tokenize(buf);
 
         //Crear un array dinamico de tipo pid_t por cada comando de la linea
-        if (line == NULL || line->ncommands == 0){
+        if (line == NULL || line->ncommands == 0){ //Si el usuario no ha introducido ninguna linea
             
             clean_jobs_list();
             printf("msh> ");
             prompt=1;
             continue;
         }
-        else{
+        else{ //Si el usuario ha introducido una linea reservamos memoria para el array de pid (Tantas posiciones como mandatos tenga el job)
             pid = malloc(line->ncommands * sizeof(pid_t)); 
         }
         
@@ -450,9 +450,10 @@ int main(void) {
         stdout_copy=dup(1); //Guardamos una copia del descriptor de fichero de la salida éstandar
         stderr_copy=dup(2); //Guardamos una copia del descriptor de fichero de la salida de error
 
+        //Redirección de entrada
 		if (line->redirect_input != NULL) {
             char * filename = line->redirect_input;
-			//printf("redirección de entrada: %s\n", filename);
+			
             fd = open(line->redirect_input,O_RDONLY);
 
             if(fd == -1){
@@ -485,9 +486,10 @@ int main(void) {
                 close(fd);
             }
 		}
+        //Redirección de salida
 		if (line->redirect_output != NULL) {
             char * filename = line->redirect_output;
-			//printf("redirección de salida: %s\n", filename);
+			
             fd = open(line->redirect_output,O_WRONLY | O_CREAT | O_TRUNC, 0666); //0666 da permisos de lectura y escritura (rw-rw-rw-)
 
             if(fd == -1){
@@ -521,9 +523,10 @@ int main(void) {
             }
             
 		}
+        //Redirección de error
 		if (line->redirect_error != NULL) {
             char * filename = line->redirect_error;
-			//printf("redirección de error: %s\n", filename);
+			
             fd = open(line->redirect_error,O_WRONLY);
 
             if(fd == -1){
@@ -554,7 +557,7 @@ int main(void) {
             dup2(fd,2); //Redireccionamos la salida de error
             close(fd);
 		}
-
+        //Creamos los pipes para la comunicación entre procesos del job
         for (j = 0; j < line->ncommands - 1; j++){
             pipe(pipe_fd[j]);
         }
