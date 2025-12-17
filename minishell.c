@@ -24,9 +24,8 @@ pid_t * pid;     //Array de pid que almacena los procesos en primer plano
 int job_counter; //Contador que indica el número total de trabajos almacenados en la lista de trabajos
 volatile int prompt; //Variable que me indica si estoy o no en el prompt (1= Estamos esperando a que escriba el usuario 0= Se esta ejecutando una serie de comandos de un job)
 
-
+//MANEJADORES DE SEÑALES
 void sigchild_handler(){
-
     signal(SIGCHLD, sigchild_handler);
 }
 
@@ -43,6 +42,7 @@ void sigint_handler(){
         
     }
 }
+
 void sigtstp_handler(){
        printf("\n");
 
@@ -55,6 +55,8 @@ void sigtstp_handler(){
        //PID NEGATIVO: el kill se envía a un grupo de procesos.
     }
 }
+
+//FUNCIONES
 
 char* man_cd(tcommand *command){
     
@@ -80,7 +82,6 @@ char* man_cd(tcommand *command){
             return NULL;
         }
     }
-
     cwd=getcwd(NULL,0);
     return cwd;
 }
@@ -717,16 +718,7 @@ int main(void) {
                 }
                 free(pipe_fd);
             }
-        
-        /*
-        for (i=0; i<line->ncommands; i++) {
-			printf("orden %d (%s):\n", i, line->commands[i].filename);
-			for (j=0; j<line->commands[i].argc; j++) {
-				printf("  argumento %d: %s\n", j, line->commands[i].argv[j]);
-			}
-       }
-        */
-        
+
         clean_jobs_list();
         printf("msh> ");
 
