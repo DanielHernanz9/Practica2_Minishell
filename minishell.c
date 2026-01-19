@@ -588,22 +588,20 @@ int main(void) {
                         //Es importante cerrar todos los descriptores de fichero que no se vayan a usar.
                         //Por eso, una vez se hace dup2, se cierran todos los pipes.
                         //De hecho, si esto no se hace en todos los mandatos se producen interbloqueos.
-                        for (j = 0; j < line->ncommands - 1; j++){
-                            for (k = 0; k < line->ncommands - 1; k++){
-                                close(pipe_fd[j][k]);
-                            }
-                        }    
+                        for(k = 0; k < line-> ncommands - 1; k++){
+                            close(pipe_fd[k][0]);
+                            close(pipe_fd[k][1]);
+                        } 
 
                     }
                     else if(i == line->ncommands - 1){ //Si el proceso actual es el último de la línea
                         close(pipe_fd[i -1][1]);
                         dup2(pipe_fd[i - 1][0], 0); //Se redirige la entrada estándar al extremo del array
 
-                        for (j = 0; j < line->ncommands - 1; j++){
-                            for (k = 0; k < line->ncommands - 1; k++){
-                                close(pipe_fd[j][k]);
-                        }
-                    }  
+                        for(k = 0; k < line-> ncommands - 1; k++){
+                            close(pipe_fd[k][0]);
+                            close(pipe_fd[k][1]);
+                        }  
                 }
                 else{          //Si el proceso actual está en una posición media en la línea:
                     close(pipe_fd[i - 1][1]);
@@ -611,10 +609,9 @@ int main(void) {
                     dup2(pipe_fd[i - 1][0], 0); //Se redirige la entrada estándar al extremo de lectura del pipe del anterior
                     dup2(pipe_fd[i][1], 1); //Se redirige la salida estándar al extremo de escritura del pipe siguiente.
 
-                    for (j = 0; j < line->ncommands - 1; j++){
-                        for (k = 0; k < line->ncommands - 1; k++){
-                            close(pipe_fd[j][k]);
-                        }
+                    for(k = 0; k < line-> ncommands - 1; k++){
+                        close(pipe_fd[k][0]);
+                        close(pipe_fd[k][1]);
                     }  
                 }
             }
