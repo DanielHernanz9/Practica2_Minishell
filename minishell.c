@@ -181,6 +181,12 @@ void clean_jobs_list(){
             if (WIFEXITED(status)) { //Solo imprimimos done si el proceso ha terminado naturalmente (si se hace kill de un proceso por aqui no entrara)
                 printf("[%d]+  Done                    %s\n", job_list[i].id, job_list[i].name);
             }
+            // Antes de borrar los PIDs de la memoria, nos aseguramos de recoger 
+            // a todos los hijos restantes de esa tubería que quizás acabaron ahora
+            for (k = 0; k < job_list[i].nprocess - 1; k++) {
+                
+                waitpid(job_list[i].pid[k], NULL, WNOHANG);
+            }   
 
             if(job_list[i].name != NULL){
                 free(job_list[i].name);
@@ -539,6 +545,9 @@ int main(void) {
                 for (j = 0; j < job_list[i].nprocess; j++){
                     pid_to_kill = job_list[i].pid[j];
                     kill(pid_to_kill, SIGKILL);
+
+                    //Esperamos a que el proceso muera despues de mandarle la señal SIGKILL, si no se hace esto el proceso se queda zombie unos instantes
+                    waitpid(pid_to_kill, NULL, 0);
                 }
                 
                 //Liberamos los arrays que contienen los tjob antes de cerrar la minishell
