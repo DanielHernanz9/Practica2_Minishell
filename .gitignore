@@ -5,3 +5,12 @@ minishell
 libparser.a
 parser.h
 salida.txt
+archivo.txt
+entrada.txt
+error.log
+error.txt
+lista.txt
+numeros.txt
+ordenado.txt
+resultado.txt
+vacio.txt

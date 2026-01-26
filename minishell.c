@@ -136,6 +136,13 @@ void clean_jobs_list(){
     j = 0;
 
     for(i = 0; i < job_counter; i++){
+
+        // Recorremos todos los procesos menos el último para ver si han acabado (Hay procesos que acaban antes que el ultimo, de esta manera evitamos que sean zombies)
+        for (k = 0; k < job_list[i].nprocess - 1; k++) {
+            //Usamos un waitpid no bloqueante (si devuelve > 0 es que recogió un zombie)
+            waitpid(job_list[i].pid[k], NULL, WNOHANG);
+        }
+
         //El trabajo ha acabado cuando acaba el ultimo proceso de este (es decir esperamos al ultimo pid)
         result = waitpid(job_list[i].pid[job_list[i].nprocess-1], &status, WNOHANG | WUNTRACED); 
         if(result == 0 || WIFSTOPPED(status)){ //El job sigue en ejecución o se ha parado
@@ -251,7 +258,125 @@ int main(void) {
                 pipe_fd[i] = malloc(2 * sizeof(int)); //Reservamos en cada posición del array 2 posiciones, que representarán los fd del respectivo pipe 
             }
         }
-        else if ((line->ncommands == 1 ) && (strcmp(line->commands[0].argv[0],"cd") == 0)){ //En este caso se tiene que ejecutar el mandato cd de forma interna (cd se ejecuta sin pipes por eso el número de mandatos debe ser 1)
+
+        
+                        
+        //Guardar copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
+        
+        stdin_copy=dup(0); //Guardamos una copia del descriptor de fichero que originalmente apunta a la entrada estandar
+        stdout_copy=dup(1); //Guardamos una copia del descriptor de fichero de la salida éstandar
+        stderr_copy=dup(2); //Guardamos una copia del descriptor de fichero de la salida de error
+
+        //Redirección de entrada
+		if (line->redirect_input != NULL) {
+            char * filename = line->redirect_input;
+			
+            fd = open(line->redirect_input,O_RDONLY);
+
+            if(fd == -1){
+                fprintf(stderr,"%s: Error. %s\n", filename, strerror(errno));
+                
+                //Cerramos descriptores de fichero, si no hacemos esto los estamos dejando abiertos y luego al empezar de nuevo el while se abren mas descriptores...
+                close(stdin_copy);
+                close(stdout_copy);
+                close(stderr_copy);
+
+                //Liberamos el pid y pipe_fd ya que se van a volver a reservar en la siguiente iteracion del bucle
+                free(pid); 
+
+                if(line->ncommands > 1){
+                    // Bucle para liberar pipe_fd[i] y pipe_fd
+                    for (i = 0; i < line->ncommands - 1; i++) {
+                        free(pipe_fd[i]);
+                    }
+
+                    free(pipe_fd);
+                }
+                
+                clean_jobs_list();
+                printf("msh> ");
+                prompt=1;
+                continue;
+            }
+            else{
+                dup2(fd,0); //Redireccionar la entrada estandar
+                close(fd);
+            }
+		}
+        //Redirección de salida
+		if (line->redirect_output != NULL) {
+            char * filename = line->redirect_output;
+			
+            fd = open(line->redirect_output,O_WRONLY | O_CREAT | O_TRUNC, 0666); //0666 da permisos de lectura y escritura (rw-rw-rw-)
+
+            if(fd == -1){
+                fprintf(stderr,"%s: Error: %s\n", filename, strerror(errno));
+
+                close(stdin_copy);
+                close(stdout_copy);
+                close(stderr_copy);
+
+                
+                //Liberamos el pid y pipe_fd ya que se van a volver a reservar en la siguiente iteracion del bucle
+                free(pid); 
+
+                if(line->ncommands > 1){
+                    // Bucle para liberar pipe_fd[i] y pipe_fd
+                    for (i = 0; i < line->ncommands - 1; i++) {
+                        free(pipe_fd[i]);
+                    }
+
+                    free(pipe_fd);
+                }
+
+                clean_jobs_list();
+                printf("msh> ");    
+                prompt=1;
+                continue;
+            }
+            else{
+                dup2(fd,1); //Redireccionar la salida estandar
+                close(fd);
+            }
+            
+		}
+        //Redirección de error
+		if (line->redirect_error != NULL) {
+            char * filename = line->redirect_error;
+			
+            fd = open(line->redirect_error,O_WRONLY | O_CREAT | O_TRUNC, 0666);
+
+            if(fd == -1){
+                fprintf(stderr,"%s: Error: %s\n", filename, strerror(errno));
+
+                close(stdin_copy);
+                close(stdout_copy);
+                close(stderr_copy);
+
+                
+                //Liberamos el pid y pipe_fd ya que se van a volver a reservar en la siguiente iteracion del bucle
+                free(pid); 
+
+                if(line->ncommands > 1){
+                    // Bucle para liberar pipe_fd[i] y pipe_fd
+                    for (i = 0; i < line->ncommands - 1; i++) {
+                        free(pipe_fd[i]);
+                    }
+
+                    free(pipe_fd);
+                }
+
+                clean_jobs_list();
+                printf("msh> ");
+                prompt=1;
+                continue;
+            }
+            dup2(fd,2); //Redireccionamos la salida de error
+            close(fd);
+		}
+
+
+        if ((line->ncommands == 1 ) && (strcmp(line->commands[0].argv[0],"cd") == 0)){ //En este caso se tiene que ejecutar el mandato cd de forma interna (cd se ejecuta sin pipes por eso el número de mandatos debe ser 1)
             char* cwd= man_cd(&line->commands[0]);
             free(pid); //No vamos a llamar a ningun proceso hijo, liberamos el array de pid
             
@@ -265,6 +390,7 @@ int main(void) {
             prompt = 1; //Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
             continue; //Salta a la siguiente iteración del while
         }
+
         
         if(strcmp(line->commands[0].argv[0],"jobs") == 0){
 
@@ -444,120 +570,8 @@ int main(void) {
             free(pid);
             continue;
         }
+
         
-        //Guardar copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
-        
-        stdin_copy=dup(0); //Guardamos una copia del descriptor de fichero que originalmente apunta a la entrada estandar
-        stdout_copy=dup(1); //Guardamos una copia del descriptor de fichero de la salida éstandar
-        stderr_copy=dup(2); //Guardamos una copia del descriptor de fichero de la salida de error
-
-        //Redirección de entrada
-		if (line->redirect_input != NULL) {
-            char * filename = line->redirect_input;
-			
-            fd = open(line->redirect_input,O_RDONLY);
-
-            if(fd == -1){
-                fprintf(stderr,"%s: Error. %s\n", filename, strerror(errno));
-                
-                //Cerramos descriptores de fichero, si no hacemos esto los estamos dejando abiertos y luego al empezar de nuevo el while se abren mas descriptores...
-                close(stdin_copy);
-                close(stdout_copy);
-                close(stderr_copy);
-
-                //Liberamos el pid y pipe_fd ya que se van a volver a reservar en la siguiente iteracion del bucle
-                free(pid); 
-
-                if(line->ncommands > 1){
-                    // Bucle para liberar pipe_fd[i] y pipe_fd
-                    for (i = 0; i < line->ncommands - 1; i++) {
-                        free(pipe_fd[i]);
-                    }
-
-                    free(pipe_fd);
-                }
-                
-                clean_jobs_list();
-                printf("msh> ");
-                prompt=1;
-                continue;
-            }
-            else{
-                dup2(fd,0); //Redireccionar la entrada estandar
-                close(fd);
-            }
-		}
-        //Redirección de salida
-		if (line->redirect_output != NULL) {
-            char * filename = line->redirect_output;
-			
-            fd = open(line->redirect_output,O_WRONLY | O_CREAT | O_TRUNC, 0666); //0666 da permisos de lectura y escritura (rw-rw-rw-)
-
-            if(fd == -1){
-                fprintf(stderr,"%s: Error: %s\n", filename, strerror(errno));
-
-                close(stdin_copy);
-                close(stdout_copy);
-                close(stderr_copy);
-
-                
-                //Liberamos el pid y pipe_fd ya que se van a volver a reservar en la siguiente iteracion del bucle
-                free(pid); 
-
-                if(line->ncommands > 1){
-                    // Bucle para liberar pipe_fd[i] y pipe_fd
-                    for (i = 0; i < line->ncommands - 1; i++) {
-                        free(pipe_fd[i]);
-                    }
-
-                    free(pipe_fd);
-                }
-
-                clean_jobs_list();
-                printf("msh> ");    
-                prompt=1;
-                continue;
-            }
-            else{
-                dup2(fd,1); //Redireccionar la salida estandar
-                close(fd);
-            }
-            
-		}
-        //Redirección de error
-		if (line->redirect_error != NULL) {
-            char * filename = line->redirect_error;
-			
-            fd = open(line->redirect_error,O_WRONLY | O_CREAT | O_TRUNC, 0666);
-
-            if(fd == -1){
-                fprintf(stderr,"%s: Error: %s\n", filename, strerror(errno));
-
-                close(stdin_copy);
-                close(stdout_copy);
-                close(stderr_copy);
-
-                
-                //Liberamos el pid y pipe_fd ya que se van a volver a reservar en la siguiente iteracion del bucle
-                free(pid); 
-
-                if(line->ncommands > 1){
-                    // Bucle para liberar pipe_fd[i] y pipe_fd
-                    for (i = 0; i < line->ncommands - 1; i++) {
-                        free(pipe_fd[i]);
-                    }
-
-                    free(pipe_fd);
-                }
-
-                clean_jobs_list();
-                printf("msh> ");
-                prompt=1;
-                continue;
-            }
-            dup2(fd,2); //Redireccionamos la salida de error
-            close(fd);
-		}
         //Creamos los pipes para la comunicación entre procesos del job
         for (j = 0; j < line->ncommands - 1; j++){
             pipe(pipe_fd[j]);
