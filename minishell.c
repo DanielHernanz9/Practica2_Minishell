@@ -98,7 +98,18 @@ void save_job(int job_c, tline * line, int new_state){
 
     //Del job añadimos el número de procesos que tenga
     temp = realloc(job_list[job_c - 1].pid,line->ncommands*sizeof(pid_t));
-    job_list[job_c - 1].pid = temp;
+
+    if(temp){
+        
+        job_list[job_c - 1].pid = temp;
+    
+    }else{ //En caso de que el realloc no haya funcionado
+
+        fprintf(stderr, "Error: Fallo de memoria al redimensionar lista de PIDs (save_job)\n");
+        exit(1);
+    }
+
+    
 
     //Guardamos el pid de cada proceso del job
     for (p=0; p<job_list[job_c - 1].nprocess; p++){
@@ -118,6 +129,13 @@ void save_job(int job_c, tline * line, int new_state){
     total_len += 1; // terminador nulo
 
     job_list[job_c - 1].name = calloc(total_len, sizeof(char)); //Reserva memoria y rellena con 0
+
+    if(!job_list[job_c - 1].name){
+        
+        fprintf(stderr,"Error: Fallo al intentar reservar memoria para guardar el nombre del trabajo en la lista (save_job)\n");
+        exit(1);
+    
+    }
     
     for (c = 0; c < job_list[job_c - 1].nprocess ; c++) {
         for (a = 0; a < line->commands[c].argc; a++) {
@@ -131,7 +149,7 @@ void save_job(int job_c, tline * line, int new_state){
 }
 
 void clean_jobs_list(){
-    int i, j, status;
+    int i, j, k, status;
     pid_t result;
     j = 0;
 
@@ -185,7 +203,8 @@ void clean_jobs_list(){
             job_list = temp;
         }
         else{
-            fprintf(stderr,"Se ha producido un error de memoria.\n");
+            fprintf(stderr,"Error: Se ha producido un error al intentar redimensionar la lista de jobs (clean_jobs_list).\n");
+            exit(1);
         }
     }
 }
@@ -201,6 +220,14 @@ int main(void) {
     tjob *temp = NULL;
 
     buf = malloc(1024 * sizeof(char));
+
+    //Comprobamos si el malloc se ha podido hacer, en caso contrario mostramos un error
+    if(!buf){
+
+        fprintf(stderr,"Error: Fallo al intentar reservar memoria para el buffer que recibe la entrada éstandar (main)\n");
+        exit(1);
+
+    }
 
     signal(SIGCHLD, sigchild_handler); //SIGCHLD la recibe el padre cuando un hijo cambia de estado (de en ejecución a parado por ej)
 
@@ -231,6 +258,11 @@ int main(void) {
         }
         else{ //Si el usuario ha introducido una linea reservamos memoria para el array de pid (Tantas posiciones como mandatos tenga el job)
             pid = malloc(line->ncommands * sizeof(pid_t)); 
+            if(!pid){
+                fprintf(stderr,"Error: Fallo al intentar reservar memoria para el array de pid (main)\n");
+                exit(1);
+
+            }
         }
         
         if(line->background){ //Si ejecutamos el proceso en background
@@ -245,17 +277,28 @@ int main(void) {
                 job_list[job_counter - 1].name = NULL;
             }
             else{
-                fprintf(stderr,"El ordenador se ha quedado sin memoria para ejecutar procesos\n");
-                exit(-1);
+                fprintf(stderr,"Error: Fallo de memoria al redimensionar la lista de jobs (main)\n");
+                exit(1);
             }
         }
 
         if(line->ncommands > 1){ //Si hay más de un comando en la linea:
 
             pipe_fd = malloc((line->ncommands - 1) * sizeof(int *)); //Array de punteros a enteros
+            if(!pipe_fd){
+                fprintf(stderr,"Error: Fallo al intentar reservar memoria para el array de pipes (main)\n");
+                exit(1);
 
+            }
             for (i = 0; i < line->ncommands - 1; i++){
                 pipe_fd[i] = malloc(2 * sizeof(int)); //Reservamos en cada posición del array 2 posiciones, que representarán los fd del respectivo pipe 
+                
+                if(!pipe_fd[i]){
+
+                fprintf(stderr,"Error: Fallo al intentar reservar memoria para el array de pipes (main)\n");
+                exit(1);
+
+                }
             }
         }
 
@@ -537,12 +580,23 @@ int main(void) {
                 printf("%04o\n",actualUmask); //%o imprime en formato octal, 0 indica que ponga los espacios a la izquierda con ceros, 
                 // y 4 indica que el número debe ocupar 4 caracteres de ancho como minimo
 
-            }else{
+            }else{ //Más de un argumento
 
-                mode_t newUmask; //mode_t es un tipo entero para la funcion umask
+                char *endptr;  //Variable para ver donde se detuvo la conversión, de esta manera sabemos si es octal o no
+                //Intentamos convertir a octal
+                long newUmask;
+                
+                newUmask = strtol(line->commands[0].argv[1], &endptr, 8);
+                // Si line->commands[0].argv[1] == endptr, entonces no se ha leido ningún numero (se ha introducido texto)
+                // Si *endptr != '\0', entonces se ha parado antes del final, (ha leido numeros y por tanto se ha pasado a base 8)
+                if (line->commands[0].argv[1] == endptr || *endptr != '\0') {
+                    fprintf(stderr, "Error: El argumento de umask debe ser un número octal válido.\n");
+                } 
+                else {
+                    // Si llegamos aquí, el número es un octal válido.
+                    umask((mode_t) newUmask);
+                }
 
-                newUmask=(mode_t) strtol(line->commands[0].argv[1],NULL,8); //Convertir el array de caracteres en un número en base octal
-                umask(newUmask);
 
             }
 
@@ -698,6 +752,7 @@ int main(void) {
                         }
                         else{
                             fprintf(stderr,"Error: No se pudo reservar memoria para guardar el trabajo parado.\n");
+                            exit(1);
                         }
                         
                         job_saved = 1; // Marcamos que ya hemos guardado el job stopped
