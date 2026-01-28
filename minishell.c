@@ -51,8 +51,7 @@ void sigtstp_handler(){
         fflush(stdout);
     }
     else if (line != NULL && pid != NULL && line->ncommands > 0){
-       kill(-pid[0], SIGTSTP);
-       //PID NEGATIVO: el kill se envía a un grupo de procesos.
+       kill(-pid[0], SIGTSTP);  //PID NEGATIVO: el kill se envía a un grupo de procesos.
     }
 }
 
@@ -100,16 +99,12 @@ void save_job(int job_c, tline * line, int new_state){
     temp = realloc(job_list[job_c - 1].pid,line->ncommands*sizeof(pid_t));
 
     if(temp){
-        
         job_list[job_c - 1].pid = temp;
-    
-    }else{ //En caso de que el realloc no haya funcionado
-
+    }
+    else{ //En caso de que el realloc no haya funcionado
         fprintf(stderr, "Error: Fallo de memoria al redimensionar lista de PIDs (save_job)\n");
         exit(1);
     }
-
-    
 
     //Guardamos el pid de cada proceso del job
     for (p=0; p<job_list[job_c - 1].nprocess; p++){
@@ -126,15 +121,13 @@ void save_job(int job_c, tline * line, int new_state){
         }
         if (c < job_list[job_c - 1].nprocess - 1) total_len += 3; // espacio para " | "
     }
-    total_len += 1; // terminador nulo
 
+    total_len += 1; // terminador nulo
     job_list[job_c - 1].name = calloc(total_len, sizeof(char)); //Reserva memoria y rellena con 0
 
     if(!job_list[job_c - 1].name){
-        
         fprintf(stderr,"Error: Fallo al intentar reservar memoria para guardar el nombre del trabajo en la lista (save_job)\n");
         exit(1);
-    
     }
     
     for (c = 0; c < job_list[job_c - 1].nprocess ; c++) {
@@ -177,20 +170,19 @@ void clean_jobs_list(){
             j++;
         }
         else{ //El proceso no sigue corriendo y no se ha parado, es decir el job ha terminado
-
             if (WIFEXITED(status)) { //Solo imprimimos done si el proceso ha terminado naturalmente (si se hace kill de un proceso por aqui no entrara)
                 printf("[%d]+  Done                    %s\n", job_list[i].id, job_list[i].name);
             }
             // Antes de borrar los PIDs de la memoria, nos aseguramos de recoger 
             // a todos los hijos restantes de esa tubería que quizás acabaron ahora
             for (k = 0; k < job_list[i].nprocess - 1; k++) {
-                
                 waitpid(job_list[i].pid[k], NULL, WNOHANG);
             }   
 
             if(job_list[i].name != NULL){
                 free(job_list[i].name);
             }
+
             if(job_list[i].pid != NULL){
                 free(job_list[i].pid);
             }
@@ -308,9 +300,7 @@ int main(void) {
             }
         }
 
-        
-                        
-        //Guardar copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
+        //Guardamos copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
         
         stdin_copy=dup(0); //Guardamos una copia del descriptor de fichero que originalmente apunta a la entrada estandar
         stdout_copy=dup(1); //Guardamos una copia del descriptor de fichero de la salida éstandar
@@ -387,7 +377,6 @@ int main(void) {
                 dup2(fd,1); //Redireccionar la salida estandar
                 close(fd);
             }
-            
 		}
         //Redirección de error
 		if (line->redirect_error != NULL) {
@@ -411,10 +400,8 @@ int main(void) {
                     for (i = 0; i < line->ncommands - 1; i++) {
                         free(pipe_fd[i]);
                     }
-
                     free(pipe_fd);
                 }
-
                 clean_jobs_list();
                 printf("msh> ");
                 prompt=1;
@@ -423,7 +410,6 @@ int main(void) {
             dup2(fd,2); //Redireccionamos la salida de error
             close(fd);
 		}
-
 
         if ((line->ncommands == 1 ) && (strcmp(line->commands[0].argv[0],"cd") == 0)){ //En este caso se tiene que ejecutar el mandato cd de forma interna (cd se ejecuta sin pipes por eso el número de mandatos debe ser 1)
             char* cwd= man_cd(&line->commands[0]);
@@ -439,7 +425,6 @@ int main(void) {
             prompt = 1; //Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
             continue; //Salta a la siguiente iteración del while
         }
-
         
         if(strcmp(line->commands[0].argv[0],"jobs") == 0){
 
@@ -474,7 +459,6 @@ int main(void) {
 
             if(!found){
                 fprintf(stderr,"Error: No hay procesos parados actualmente.\n");
-                
                 clean_jobs_list();
                 printf("msh> ");
                 prompt=1;
@@ -486,14 +470,11 @@ int main(void) {
                 pos=job_counter-1;
                 //Buscamos el último job stopped:
                 while ((pos >= 0) && ((job_list[pos].state)==0)){ //Mientras me queden trabajos en la lista y no estén stopped sigo buscando
-
                     pos--;
                 }
                 //Si hemos salido del while y pos vale -1, entonces no hay jobs stopped
                 if (pos==-1){
-
                     fprintf(stderr,"No hay jobs parados en este momento \n");
-
                     clean_jobs_list();
                     printf("msh> ");
                     prompt=1;
@@ -514,7 +495,6 @@ int main(void) {
                 int job_id = atoi(line->commands[0].argv[1]);
                 if(job_id - 1 < 0 || job_id - 1 >= job_counter){
                     fprintf(stderr,"Error: %s no es un valor válido como argumento de bg\n", line->commands[0].argv[1]);
-                    
                     clean_jobs_list();
                     printf("msh> ");
                     prompt=1;
@@ -605,8 +585,6 @@ int main(void) {
                     // Si llegamos aquí, el número es un octal válido.
                     umask((mode_t) newUmask);
                 }
-
-
             }
 
             clean_jobs_list();
@@ -617,7 +595,6 @@ int main(void) {
 
         }else if ((strcmp(line->commands[0].argv[0],"umask")==0) || (strcmp(line->commands[0].argv[0],"cd")==0) ){
             fprintf(stderr,"No se puede ejecutar el mandato: %s usando pipes \n",line->commands[0].argv[0]);
-            
             clean_jobs_list();
             printf("msh> ");
             prompt=1;
@@ -626,7 +603,6 @@ int main(void) {
         }
         else if(line->commands[0].filename == NULL){
             fprintf(stderr,"%s: no se encuentra el mandato \n", line->commands[0].argv[0]);
-            
             clean_jobs_list();
             printf("msh> ");
             prompt=1;
@@ -634,7 +610,6 @@ int main(void) {
             continue;
         }
 
-        
         //Creamos los pipes para la comunicación entre procesos del job
         for (j = 0; j < line->ncommands - 1; j++){
             pipe(pipe_fd[j]);
@@ -648,7 +623,13 @@ int main(void) {
                 fprintf(stderr,"Error al crear el proceso hijo");
             }
             else if (pid[i] == 0){ //Proceso hijo
-                setpgid(0, 0);
+                if(i == 0){
+                    setpgid(0, 0);
+                }
+                else{
+                    setpgid(0, pid[0]);
+                }
+
                 signal(SIGTSTP, SIG_DFL);
                 signal(SIGINT, SIG_DFL);
                  
@@ -697,22 +678,17 @@ int main(void) {
             exit(1);
     
         } //Cierre proceso hijo
-    
     } // Cierre del for que recorre cada comando de la linea (El padre vuelve arriba y crea el siguiente hijo)
 
-        //  PROCESO PADRE, no llega ningún hijo por el execvp
-
+        //PROCESO PADRE, no llega ningún hijo por el execvp
         //Guardamos el pid en caso de que se vayan a ejecutar los mandatos en background, ya que
         //el array pid se va a ssobreescribir en la siguiente iteración del while
         //si queremos poder ejecutar más procesos a la vez.
-        
         //El padre de nuevo ignora las señal del crtl+c (En el manejador solo se hace print para salto de linea)
         signal(SIGINT,sigint_handler);
 
         if(line->background){
-            
             save_job(job_counter, line, 0);
-
             //Mostrar pid del proceso en Background (Se muestra el pid del ultimo proceso de la linea de mandatos)
             printf("[%d] %d Running                %s\n",job_list[job_counter - 1].id,job_list[job_counter - 1].pid[line->ncommands-1],job_list[job_counter - 1].name);
         }
@@ -767,9 +743,7 @@ int main(void) {
                         job_saved = 1; // Marcamos que ya hemos guardado el job stopped
                     }
                 }
-
             }
-            
         }
         fflush(stdout); 
         fflush(stderr);
