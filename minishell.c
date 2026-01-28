@@ -174,9 +174,10 @@ void clean_jobs_list(){
                 printf("[%d]+  Done                    %s\n", job_list[i].id, job_list[i].name);
             }
             // Antes de borrar los PIDs de la memoria, nos aseguramos de recoger 
-            // a todos los hijos restantes de esa tubería que quizás acabaron ahora
+            // a todos los hijos restantes de esa tubería, habra que esperar a que acaben en caso de que no
+            //hayan acabado, un job no termina hasta que no terminen todos sus procesos (Puede que el primer proceso acabe despues del ultimo, por ejemplo un sleep ...)
             for (k = 0; k < job_list[i].nprocess - 1; k++) {
-                waitpid(job_list[i].pid[k], NULL, WNOHANG);
+                waitpid(job_list[i].pid[k], NULL, 0);
             }   
 
             if(job_list[i].name != NULL){
@@ -315,6 +316,11 @@ int main(void) {
             if(fd == -1){
                 fprintf(stderr,"%s: Error. %s\n", filename, strerror(errno));
                 
+                //En caso de error restauramos los descriptores de fichero originales para la siguiente iteración
+                dup2(stdin_copy, 0);
+                dup2(stdout_copy, 1);
+                dup2(stderr_copy, 2);
+
                 //Cerramos descriptores de fichero, si no hacemos esto los estamos dejando abiertos y luego al empezar de nuevo el while se abren mas descriptores...
                 close(stdin_copy);
                 close(stdout_copy);
@@ -419,6 +425,15 @@ int main(void) {
                 printf("Directorio actual: %s\n",cwd);
             }
 
+            //Antes de la siguiente iteración del fgets, restauramos los descriptores de fichero originales
+            dup2(stdin_copy, 0);
+            dup2(stdout_copy, 1);
+            dup2(stderr_copy, 2);
+            
+            close(stdin_copy);
+            close(stdout_copy);
+            close(stderr_copy);
+
             clean_jobs_list();
             printf("msh> "); //Imprimir el prompt, por el continue nos saltamos el printf del final
             free(cwd);
@@ -482,10 +497,10 @@ int main(void) {
                     continue;
                 }
                 else{ //Hemos encontrado un job stopped
-                int last = job_list[pos].nprocess - 1;
-                pid_t job_pid = job_list[pos].pid[last]; //Ultimo pid
+
+                //Enviamos la señal a TODOS los procesos del pipe    
+                kill(-(job_list[pos].pid[0]), SIGCONT);
                 
-                kill(job_pid, SIGCONT);
                 job_list[pos].state = 0; //Job ejecutandose en background
 
                 printf("[%d] Running             %s\n", job_list[pos].id, job_list[pos].name);
@@ -674,7 +689,43 @@ int main(void) {
                 }
             }
             execvp(line->commands[i].filename,line->commands[i].argv);
+
+            //Si llegamos aqui ha ocurrido un error
             fprintf(stderr,"Error al ejecutar el mandato \n");
+            //Antes de salir liberamos memoria
+
+            //Liberamos el buffer de entrada (lo heredamos del padre)
+            free(buf);
+
+            //Liberamos el array de PIDs actual
+            free(pid);
+
+            // Liberamos la lista global de jobs
+            if (job_list != NULL) {
+                int z; 
+                for (z = 0; z < job_counter; z++) { //Recorremos todos los trabajos de la lista, para liberar los atributos de cada job
+
+                    //Liberamos el string del nombre del job
+                    if (job_list[z].name != NULL) {
+                        free(job_list[z].name);
+                    }
+                    // Liberar el array de PIDs del job
+                    if (job_list[z].pid != NULL) {
+                        free(job_list[z].pid);
+                    }
+                }
+                //Liberamos la lista de jobs
+                free(job_list);
+            }
+
+            //Liberamos los pipes si se crearon
+            if (line->ncommands > 1){
+                for (k = 0; k < line->ncommands - 1; k++){
+                    free(pipe_fd[k]);
+                }
+                free(pipe_fd);
+            }
+
             exit(1);
     
         } //Cierre proceso hijo
