@@ -121,14 +121,10 @@ void save_job(int job_c, tline *line, int new_state) {
   // Guardamos cada argumento:
   // Calculamos el espacio necesario para almacenar el nombre del mandato.
 
-  for (c = 0; c < job_list[job_c - 1].nprocess;
-       c++) { // Por cada comando hacemos
-    for (a = 0; a < line->commands[c].argc;
-         a++) { // Por cada argumento del comando hacemos
-      total_len += strlen(
-          line->commands[c]
-              .argv[a]); // Calcular tamaño de los argumentos del comando c
-      total_len += 1;    // espacio
+  for (c = 0; c < job_list[job_c - 1].nprocess; c++) { // Por cada comando hacemos
+    for (a = 0; a < line->commands[c].argc; a++) {     // Por cada argumento del comando hacemos
+      total_len += strlen(line->commands[c].argv[a]);  // Calcular tamaño de los argumentos del comando c
+      total_len += 1;                                  // espacio
     }
     if (c < job_list[job_c - 1].nprocess - 1)
       total_len += 3; // espacio para " | "
@@ -218,12 +214,11 @@ void clean_jobs_list() {
 }
 
 int main(void) {
-  char *buf;      // Buffer utilizado para leer lineas por entrada estándar
-  int i, j, k, x; // Indices de for
-  int fd, stdin_copy, stdout_copy,
-      stderr_copy; // Copias de los descriptores de fichero de stdin, stdout y
-                   // stderr para no perderlos en las redirecciones.
-  int **pipe_fd;   // Array de descriptores de fichero para pipes
+  char *buf;                                    // Buffer utilizado para leer lineas por entrada estándar
+  int i, j, k, x;                               // Indices de for
+  int fd, stdin_copy, stdout_copy, stderr_copy; // Copias de los descriptores de fichero de stdin, stdout y
+                                                // stderr para no perderlos en las redirecciones.
+  int **pipe_fd;                                // Array de descriptores de fichero para pipes
   job_counter = 0;
   job_list = NULL;
   tjob *temp = NULL;
@@ -233,13 +228,11 @@ int main(void) {
   // Comprobamos si el malloc se ha podido hacer, en caso contrario mostramos un
   // error
   if (!buf) {
-    fprintf(stderr, "Error: Fallo al intentar reservar memoria para el buffer "
-                    "que recibe la entrada éstandar (main)\n");
+    fprintf(stderr, "Error: Fallo al intentar reservar memoria para el buffer que recibe la entrada éstandar (main)\n");
     exit(1);
   }
 
-  signal(SIGCHLD, sigchild_handler); // SIGCHLD la recibe el padre cuando un hijo cambia
-                                     // de estado (de en ejecución a parado por ej)
+  signal(SIGCHLD, sigchild_handler); // SIGCHLD la recibe el padre cuando un hijo cambia de estado (de en ejecución a parado por ej)
 
   // Ignoramos Ctrl+Z por defecto (estamos en modo "prompt") (Esto evita guardar
   // el ultimo job ejecutado al pulsar ctrl+z, sino si pulsas varias veces se
@@ -261,19 +254,15 @@ int main(void) {
     line = tokenize(buf);
 
     // Crear un array dinamico de tipo pid_t por cada comando de la linea
-    if (line == NULL || line->ncommands == 0) { // Si el usuario no ha introducido ninguna linea, no creamos el
-                                                // array. Simplemente dibujamos el prompt de nuevo y volvemos
-                                                // al inicio del bucle.
+    if (line == NULL || line->ncommands == 0) { // Si el usuario no ha introducido ninguna linea, no creamos el array. Simplemente dibujamos el prompt de nuevo y volvemos al inicio del bucle.
       clean_jobs_list();
       printf("msh> ");
       prompt = 1;
       continue;
-    } else { // Si el usuario ha introducido una linea reservamos memoria para
-             // el array de pid (Tantas posiciones como mandatos tenga el job)
+    } else { // Si el usuario ha introducido una linea reservamos memoria para el array de pid (Tantas posiciones como mandatos tenga el job)
       pid = malloc(line->ncommands * sizeof(pid_t));
       if (!pid) {
-        fprintf(stderr, "Error: Fallo al intentar reservar memoria para el "
-                        "array de pid (main)\n");
+        fprintf(stderr, "Error: Fallo al intentar reservar memoria para el array de pid (main)\n");
         exit(1);
       }
     }
@@ -293,8 +282,7 @@ int main(void) {
         job_list[job_counter - 1].pid = NULL;
         job_list[job_counter - 1].name = NULL;
       } else {
-        fprintf(stderr, "Error: Fallo de memoria al redimensionar la lista de "
-                        "jobs (main)\n");
+        fprintf(stderr, "Error: Fallo de memoria al redimensionar la lista de jobs (main)\n");
         exit(1);
       }
     }
@@ -303,8 +291,7 @@ int main(void) {
 
       pipe_fd = malloc((line->ncommands - 1) * sizeof(int *)); // Array de punteros a enteros
       if (!pipe_fd) {
-        fprintf(stderr, "Error: Fallo al intentar reservar memoria para el "
-                        "array de pipes (main)\n");
+        fprintf(stderr, "Error: Fallo al intentar reservar memoria para el array de pipes (main)\n");
         exit(1);
       }
       for (i = 0; i < line->ncommands - 1; i++) {
@@ -312,8 +299,7 @@ int main(void) {
                                               // que representarán los fd del respectivo pipe
 
         if (!pipe_fd[i]) {
-          fprintf(stderr, "Error: Fallo al intentar reservar memoria para el "
-                          "array de pipes (main)\n");
+          fprintf(stderr, "Error: Fallo al intentar reservar memoria para el array de pipes (main)\n");
           exit(1);
         }
       }
@@ -322,12 +308,9 @@ int main(void) {
     // Guardamos copias de los descriptores de fichero de entrada,salida,error
     // por si hay redirección para poder restaurarlos
 
-    stdin_copy = dup(0);  // Guardamos una copia del descriptor de fichero de la
-                          // entrada estandar
-    stdout_copy = dup(1); // Guardamos una copia del descriptor de fichero de la
-                          // salida éstandar
-    stderr_copy = dup(2); // Guardamos una copia del descriptor de fichero de la
-                          // salida de error
+    stdin_copy = dup(0);  // Guardamos una copia del descriptor de fichero de la entrada estandar
+    stdout_copy = dup(1); // Guardamos una copia del descriptor de fichero de la salida éstandar
+    stderr_copy = dup(2); // Guardamos una copia del descriptor de fichero de la salida de error
 
     // Redirección de entrada
     if (line->redirect_input != NULL) {
@@ -439,9 +422,7 @@ int main(void) {
       close(fd);
     }
 
-    if ((line->ncommands == 1) && (strcmp(line->commands[0].argv[0], "cd") == 0)) { // En este caso se tiene que ejecutar el mandato cd de forma
-                                                                                    // interna (cd se ejecuta sin pipes por eso el número de mandatos
-                                                                                    // debe ser 1)
+    if ((line->ncommands == 1) && (strcmp(line->commands[0].argv[0], "cd") == 0)) { // En este caso se tiene que ejecutar el mandato cd de forma interna (cd se ejecuta sin pipes por eso el número de mandatos debe ser 1)
       char *cwd = man_cd(&line->commands[0]);
       free(pid); // No vamos a llamar a ningun proceso hijo, liberamos el array
                  // de pid
@@ -472,18 +453,15 @@ int main(void) {
 
       for (i = 0; i < job_counter; i++) {
         if (job_list[i].state) {
-          printf("[%d] Stopped                %s\n", job_list[i].id,
-                 job_list[i].name);
+          printf("[%d] Stopped                %s\n", job_list[i].id, job_list[i].name);
         } else {
-          printf("[%d] Running             %s\n", job_list[i].id,
-                 job_list[i].name);
+          printf("[%d] Running             %s\n", job_list[i].id, job_list[i].name);
         }
       }
       restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
       clean_jobs_list();
       printf("msh> ");
-      prompt = 1; // Activar el modo prompt (Ahora va a esperar a que el usuario
-                  // escriba, se queda esperando en while fgets...)
+      prompt = 1; // Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
       free(pid);
       continue;
     } else if (strcmp(line->commands[0].argv[0], "bg") == 0) {
@@ -510,9 +488,7 @@ int main(void) {
         int pos;
         pos = job_counter - 1;
         // Buscamos el último job stopped:
-        while ((pos >= 0) && ((job_list[pos].state) ==
-                              0)) { // Mientras me queden trabajos en la lista y
-                                    // no estén stopped sigo buscando
+        while ((pos >= 0) && ((job_list[pos].state) == 0)) { // Mientras me queden trabajos en la lista y no estén stopped sigo buscando
           pos--;
         }
         // Si hemos salido del while y pos vale -1, entonces no hay jobs stopped
@@ -533,15 +509,12 @@ int main(void) {
 
           job_list[pos].state = 0; // Job ejecutandose en background
 
-          printf("[%d] Running             %s\n", job_list[pos].id,
-                 job_list[pos].name);
+          printf("[%d] Running             %s\n", job_list[pos].id, job_list[pos].name);
         }
       } else {
         int job_id = atoi(line->commands[0].argv[1]);
         if (job_id - 1 < 0 || job_id - 1 >= job_counter) {
-          fprintf(stderr,
-                  "Error: %s no es un valor válido como argumento de bg\n",
-                  line->commands[0].argv[1]);
+          fprintf(stderr, "Error: %s no es un valor válido como argumento de bg\n", line->commands[0].argv[1]);
           restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
           clean_jobs_list();
           printf("msh> ");
@@ -553,8 +526,7 @@ int main(void) {
           pid_t job_pid = job_list[job_id - 1].pid[last]; // Ultimo pid
           kill(job_pid, SIGCONT);
           job_list[job_id - 1].state = 0;
-          printf("[%d] Running             %s\n", job_list[job_id - 1].id,
-                 job_list[job_id - 1].name);
+          printf("[%d] Running             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].name);
         }
       }
 
@@ -570,16 +542,18 @@ int main(void) {
       pid_t pid_to_kill;
 
       // Matamos los procesos de cada job que este en la lista de jobs
-      for (i = 0; i < job_counter;
-           i++) { // Matamos de cada job, cada proceso del job
+      for (i = 0; i < job_counter; i++) { // Matamos de cada job, cada proceso del job
         for (j = 0; j < job_list[i].nprocess; j++) {
           pid_to_kill = job_list[i].pid[j];
-          kill(pid_to_kill, SIGKILL);
 
-          // Esperamos a que el proceso muera despues de mandarle la señal
-          // SIGKILL, si no se hace esto el proceso se queda zombie unos
-          // instantes
-          waitpid(pid_to_kill, NULL, 0);
+          if (pid_to_kill > 0) {
+            kill(pid_to_kill, SIGKILL);
+
+            // Esperamos a que el proceso muera despues de mandarle la señal
+            // SIGKILL, si no se hace esto el proceso se queda zombie unos
+            // instantes
+            waitpid(pid_to_kill, NULL, 0);
+          }
         }
 
         // Liberamos los arrays que contienen los tjob antes de cerrar la
@@ -655,8 +629,7 @@ int main(void) {
       free(pid);
       continue;
     } else if ((strcmp(line->commands[0].argv[0], "umask") == 0) || (strcmp(line->commands[0].argv[0], "cd") == 0)) {
-      fprintf(stderr, "No se puede ejecutar el mandato: %s usando pipes \n",
-              line->commands[0].argv[0]);
+      fprintf(stderr, "No se puede ejecutar el mandato: %s usando pipes \n", line->commands[0].argv[0]);
       restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
       clean_jobs_list();
       printf("msh> ");
@@ -666,8 +639,7 @@ int main(void) {
     } else if (line->commands[0].filename == NULL) {
       restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
 
-      fprintf(stderr, "%s: no se encuentra el mandato \n",
-              line->commands[0].argv[0]);
+      fprintf(stderr, "%s: no se encuentra el mandato \n", line->commands[0].argv[0]);
       clean_jobs_list();
       printf("msh> ");
       prompt = 1;
@@ -680,8 +652,7 @@ int main(void) {
       pipe(pipe_fd[j]);
     }
 
-    for (i = 0; i < line->ncommands;
-         i++) { // Recorremos cada comando de la linea
+    for (i = 0; i < line->ncommands; i++) { // Recorremos cada comando de la linea
 
       pid[i] = fork(); // Para la ejecución de cada comando creamos un hijo
 
@@ -705,8 +676,7 @@ int main(void) {
 
           if (i == 0) { // Si el proceso actual es el primer comando de la línea:
             close(pipe_fd[i][0]);
-            dup2(pipe_fd[i][1], 1); // Se redirige la salida estándar al extremo
-                                    // de escritura del pipe
+            dup2(pipe_fd[i][1], 1); // Se redirige la salida estándar al extremo de escritura del pipe
 
             // Es importante cerrar todos los descriptores de fichero que no se
             // vayan a usar. Por eso, una vez se hace dup2, se cierran todos los
@@ -718,22 +688,17 @@ int main(void) {
             }
           } else if (i == line->ncommands - 1) { // Si el proceso actual es el último de la línea
             close(pipe_fd[i - 1][1]);
-            dup2(pipe_fd[i - 1][0],
-                 0); // Se redirige la entrada estándar al extremo del array
+            dup2(pipe_fd[i - 1][0], 0); // Se redirige la entrada estándar al extremo del array
 
             for (k = 0; k < line->ncommands - 1; k++) {
               close(pipe_fd[k][0]);
               close(pipe_fd[k][1]);
             }
-          } else { // Si el proceso actual está en una posición media en la
-                   // línea:
+          } else { // Si el proceso actual está en una posición media en la línea:
             close(pipe_fd[i - 1][1]);
             close(pipe_fd[i][0]);
-            dup2(pipe_fd[i - 1][0],
-                 0);                // Se redirige la entrada estándar al extremo de lectura
-                                    // del pipe del anterior
-            dup2(pipe_fd[i][1], 1); // Se redirige la salida estándar al extremo
-                                    // de escritura del pipe siguiente.
+            dup2(pipe_fd[i - 1][0], 0); // Se redirige la entrada estándar al extremo de lectura del pipe del anterior
+            dup2(pipe_fd[i][1], 1);     // Se redirige la salida estándar al extremo de escritura del pipe siguiente.
 
             for (k = 0; k < line->ncommands - 1; k++) {
               close(pipe_fd[k][0]);
@@ -756,9 +721,7 @@ int main(void) {
         // Liberamos la lista global de jobs
         if (job_list != NULL) {
           int z;
-          for (z = 0; z < job_counter;
-               z++) { // Recorremos todos los trabajos de la lista, para liberar
-                      // los atributos de cada job
+          for (z = 0; z < job_counter; z++) { // Recorremos todos los trabajos de la lista, para liberar los atributos de cada job
 
             // Liberamos el string del nombre del job
             if (job_list[z].name != NULL) {
@@ -807,10 +770,7 @@ int main(void) {
       save_job(job_counter, line, 0);
       // Mostrar pid del proceso en Background (Se muestra el pid del ultimo
       // proceso de la linea de mandatos)
-      printf("[%d] %d Running                %s\n",
-             job_list[job_counter - 1].id,
-             job_list[job_counter - 1].pid[line->ncommands - 1],
-             job_list[job_counter - 1].name);
+      printf("[%d] %d Running                %s\n", job_list[job_counter - 1].id, job_list[job_counter - 1].pid[line->ncommands - 1], job_list[job_counter - 1].name);
     }
 
     for (k = 0; k < line->ncommands - 1; k++) {
@@ -818,12 +778,9 @@ int main(void) {
       close(pipe_fd[k][1]);
     }
 
-    if (!line->background) { // Si el proceso no se ejecuta en segundo plano,
-                             // esperamos de forma bloqueante al hijo
+    if (!line->background) { // Si el proceso no se ejecuta en segundo plano, esperamos de forma bloqueante al hijo
       int status;
-      int job_saved =
-          0; // Esta variable sirve para no guardar trabajos duplicados, ya que
-             // cuando se hace ctrl+z, la señal se envia
+      int job_saved = 0; // Esta variable sirve para no guardar trabajos duplicados, ya que cuando se hace ctrl+z, la señal se envia
       // a todos los hijos y por tanto el bucle for de abajo haria tantos
       // waitpid como hijos haya
       tjob *temp;
@@ -859,11 +816,9 @@ int main(void) {
               // Guardamos el job con estado 1 (STOPPED)
               save_job(job_counter, line, 1);
 
-              printf("[%d]+ Stopped \t\t %s\n", job_list[job_counter - 1].id,
-                     job_list[job_counter - 1].name);
+              printf("[%d]+ Stopped \t\t %s\n", job_list[job_counter - 1].id, job_list[job_counter - 1].name);
             } else {
-              fprintf(stderr, "Error: No se pudo reservar memoria para guardar "
-                              "el trabajo parado.\n");
+              fprintf(stderr, "Error: No se pudo reservar memoria para guardar el trabajo parado.\n");
               exit(1);
             }
 
@@ -900,9 +855,7 @@ int main(void) {
 
     // Hemos terminado de ejecutar, volvemos a estar esperando en el prompt a
     // que escriba el usuario
-    prompt = 1; // Activar el modo prompt (Ahora va a esperar a que el usuario
-                // escriba, se queda esperando en while fgets...)
-
-  } // Cierre del while fgets
+    prompt = 1; // Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
+  }
   return 0;
 } // Cierre del int main
