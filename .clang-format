@@ -1,0 +1,7 @@
+---
+Language: Cpp
+BasedOnStyle: LLVM
+BraceWrapping:
+  AfterControlStatement: Never
+ColumnLimit: 0
+---

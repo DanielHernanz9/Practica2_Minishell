@@ -1,5 +1,5 @@
 test
-minishell
+myshell
 *.txt
 *.log
 *.o
