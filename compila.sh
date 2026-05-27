@@ -1,3 +1,2 @@
-#COMO COMPILAR LA MINISHELL
-gcc -Wall -Wextra -c minishell.c -o minishell.o
-gcc minishell.o -no-pie -L. -lparser -o minishell
+gcc -Wall -Wextra -c myshell.c -o myshell.o
+gcc myshell.o -no-pie -L. -lparser -o myshell

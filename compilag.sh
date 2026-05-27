@@ -1,3 +1,2 @@
-#COMO COMPILAR LA MINISHELL PARA DEPURACIÓN
-gcc -g -Wall -Wextra -c minishell.c -o minishell.o
-gcc minishell.o -no-pie -L. -lparser -o minishell
+gcc -g -Wall -Wextra -c myshell.c -o myshell.o
+gcc myshell.o -no-pie -L. -lparser -o myshell
