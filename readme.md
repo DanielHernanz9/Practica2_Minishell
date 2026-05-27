@@ -1,4 +1,4 @@
-Este repostiorio es para realizar la primera practica de la asignatura de sistemas operativos. 
+Este repostiorio es para realizar la primera práctica de la asignatura de sistemas operativos. 
 Autores: Marcos Hernández Martín y Daniel Hernanz Corral.
 
 COMO HACER COMMITS EN BASH:
