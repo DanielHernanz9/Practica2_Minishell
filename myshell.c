@@ -66,7 +66,6 @@ void sigtstp_handler()
 
 char *man_cd(tcommand *command)
 {
-
     char *cwd; // current working directory
 
     if (command->argc < 2)
@@ -249,11 +248,10 @@ void clean_jobs_list()
 
 int main(void)
 {
-
-    char *buf;
-    int i, j, k; // Indices de for
-    int fd, stdin_copy, stdout_copy, stderr_copy;
-    int **pipe_fd;
+    char *buf;                                    // Buffer utilizado para leer lineas por entrada estándar
+    int i, j, k;                                  // Indices de for
+    int fd, stdin_copy, stdout_copy, stderr_copy; // Copias de los descriptores de fichero de stdin, stdout y stderr para no perderlos en las redirecciones.
+    int **pipe_fd;                                // Array de descriptores de fichero para pipes
     job_counter = 0;
     job_list = NULL;
     tjob *temp = NULL;
@@ -263,7 +261,6 @@ int main(void)
     // Comprobamos si el malloc se ha podido hacer, en caso contrario mostramos un error
     if (!buf)
     {
-
         fprintf(stderr, "Error: Fallo al intentar reservar memoria para el buffer que recibe la entrada éstandar (main)\n");
         exit(1);
     }
@@ -283,15 +280,13 @@ int main(void)
     prompt = 1; // Estoy esperando a que el usuario escriba (en el prompt)
     while (fgets(buf, 1024, stdin))
     {
-
         prompt = 0; // Estoy ejecutando la linea de mandatos escrita por el usuario (Salimos del modo prompt)
 
         line = tokenize(buf);
 
         // Crear un array dinamico de tipo pid_t por cada comando de la linea
         if (line == NULL || line->ncommands == 0)
-        { // Si el usuario no ha introducido ninguna linea
-
+        { // Si el usuario no ha introducido ninguna linea, no creamos el array. Simplemente dibujamos el prompt de nuevo y volvemos al inicio del bucle.
             clean_jobs_list();
             printf("msh> ");
             prompt = 1;
@@ -342,7 +337,6 @@ int main(void)
 
                 if (!pipe_fd[i])
                 {
-
                     fprintf(stderr, "Error: Fallo al intentar reservar memoria para el array de pipes (main)\n");
                     exit(1);
                 }
@@ -351,7 +345,7 @@ int main(void)
 
         // Guardamos copias de los descriptores de fichero de entrada,salida,error por si hay redirección para poder restaurarlos
 
-        stdin_copy = dup(0);  // Guardamos una copia del descriptor de fichero que originalmente apunta a la entrada estandar
+        stdin_copy = dup(0);  // Guardamos una copia del descriptor de fichero de la entrada estandar
         stdout_copy = dup(1); // Guardamos una copia del descriptor de fichero de la salida éstandar
         stderr_copy = dup(2); // Guardamos una copia del descriptor de fichero de la salida de error
 
@@ -362,6 +356,7 @@ int main(void)
 
             fd = open(line->redirect_input, O_RDONLY);
 
+            // Si se produce un error al obtener/crear el archivo:
             if (fd == -1)
             {
                 fprintf(stderr, "%s: Error. %s\n", filename, strerror(errno));
@@ -505,7 +500,6 @@ int main(void)
 
         if (strcmp(line->commands[0].argv[0], "jobs") == 0)
         {
-
             // Actualizamos la lista de jobs --> Se eliminan los trabajos que estaban en background y ya han acabado antes de mostrarlos
             clean_jobs_list();
 
@@ -532,6 +526,16 @@ int main(void)
         {
             int found = 0;
 
+            while (!found && j < job_counter)
+            {
+                if ((job_list[j].state) == 1)
+                {
+                    found++;
+                }
+                j++;
+            }
+
+            /*
             for (j = 0; j < job_counter; j++)
             {
                 if ((job_list[j].state) == 1)
@@ -539,6 +543,7 @@ int main(void)
                     found++;
                 }
             }
+            */
 
             if (!found)
             {
@@ -567,6 +572,8 @@ int main(void)
                     prompt = 1;
                     free(pid);
                     continue;
+
+                    // ¿puede faltar aquí liberar memoria?
                 }
                 else
                 { // Hemos encontrado un job stopped
@@ -653,21 +660,21 @@ int main(void)
             // SOLO EN MODO OCTAL
 
             if (line->commands[0].argc == 1)
-            {                       // Si el usuario solo ha puesto umask sin argumentos
-                mode_t actualUmask; // mode_t es un tipo entero para la funcion umask
+            {                        // Si el usuario solo ha puesto umask sin argumentos
+                mode_t currentUmask; // mode_t es un tipo entero para la funcion umask
 
                 // La función umask establece un valor de umask nuevo y devuelve el anterior
                 // Para poder obtener el valor de umask actual debemos hacer esto:
-                actualUmask = umask(0);
+                currentUmask = umask(0);
 
                 // Restauramos el valor de umask una vez obtenido
-                umask(actualUmask);
+                umask(currentUmask);
 
-                printf("%04o\n", actualUmask); //%o imprime en formato octal, 0 indica que ponga los espacios a la izquierda con ceros,
+                printf("%04o\n", currentUmask); //%o imprime en formato octal, 0 indica que ponga los espacios a la izquierda con ceros,
                 // y 4 indica que el número debe ocupar 4 caracteres de ancho como minimo
             }
             else
-            { // Más de un argumento
+            { // Un argumento o más:
 
                 char *endptr; // Variable para ver donde se detuvo la conversión, de esta manera sabemos si es octal o no
                 // Intentamos convertir a octal
@@ -834,12 +841,11 @@ int main(void)
                 exit(1);
 
             } // Cierre proceso hijo
-        } // Cierre del for que recorre cada comando de la linea (El padre vuelve arriba y crea el siguiente hijo)
+        } // Cierre del for que recorre cada comando de la linea (El padre vuelve al inicio y crea el siguiente hijo)
 
-        // PROCESO PADRE, no llega ningún hijo por el execvp
+        // PROCESO PADRE, ningún proceso hijo puede llegar hasta aquí dado el exec y el exit en el bucle for.
         // Guardamos el pid en caso de que se vayan a ejecutar los mandatos en background, ya que
-        // el array pid se va a ssobreescribir en la siguiente iteración del while
-        // si queremos poder ejecutar más procesos a la vez.
+        // el array pid se va a sobreescribir en la siguiente iteración del while si queremos poder ejecutar más procesos a la vez.
         // El padre de nuevo ignora las señal del crtl+c (En el manejador solo se hace print para salto de linea)
         signal(SIGINT, sigint_handler);
 
@@ -866,7 +872,6 @@ int main(void)
 
             for (k = 0; k < line->ncommands; k++)
             {
-
                 // Con status obtenemos como terminó el hijo
                 wpid = waitpid(pid[k], &status, WUNTRACED);
 
@@ -876,7 +881,6 @@ int main(void)
                 // job ha quedado parado (stopped) (debido al printf de mas abajo) como si se hubiese ejecutado ctrl+z pero en realidad el job ha terminado)
                 if (wpid > 0 && WIFSTOPPED(status))
                 {
-
                     // Si es la primera vez que detectamos que este grupo se ha parado, lo guardamos.
                     // (En un pipe, varios procesos se paran, pero solo queremos 1 Job en la lista)
                     if (job_saved == 0)
