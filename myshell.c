@@ -109,9 +109,7 @@ void save_job(int job_c, tline *line, int new_state) {
   if (temp) {
     job_list[job_c - 1].pid = temp;
   } else { // En caso de que el realloc no haya funcionado
-    fprintf(
-        stderr,
-        "Error: Fallo de memoria al redimensionar lista de PIDs (save_job)\n");
+    fprintf(stderr, "Error: Fallo de memoria al redimensionar lista de PIDs (save_job)\n");
     exit(1);
   }
 
@@ -136,13 +134,11 @@ void save_job(int job_c, tline *line, int new_state) {
       total_len += 3; // espacio para " | "
   }
 
-  total_len += 1; // terminador nulo
-  job_list[job_c - 1].name =
-      calloc(total_len, sizeof(char)); // Reserva memoria y rellena con 0
+  total_len += 1;                                             // terminador nulo
+  job_list[job_c - 1].name = calloc(total_len, sizeof(char)); // Reserva memoria y rellena con 0
 
   if (!job_list[job_c - 1].name) {
-    fprintf(stderr, "Error: Fallo al intentar reservar memoria para guardar el "
-                    "nombre del trabajo en la lista (save_job)\n");
+    fprintf(stderr, "Error: Fallo al intentar reservar memoria para guardar el nombre del trabajo en la lista (save_job)\n");
     exit(1);
   }
 
@@ -242,9 +238,8 @@ int main(void) {
     exit(1);
   }
 
-  signal(SIGCHLD,
-         sigchild_handler); // SIGCHLD la recibe el padre cuando un hijo cambia
-                            // de estado (de en ejecución a parado por ej)
+  signal(SIGCHLD, sigchild_handler); // SIGCHLD la recibe el padre cuando un hijo cambia
+                                     // de estado (de en ejecución a parado por ej)
 
   // Ignoramos Ctrl+Z por defecto (estamos en modo "prompt") (Esto evita guardar
   // el ultimo job ejecutado al pulsar ctrl+z, sino si pulsas varias veces se
@@ -288,10 +283,8 @@ int main(void) {
 
       // Reservamos memoria para guardar el nuevo proceso en la lista de
       // procesos
-      temp = realloc(job_list,
-                     job_counter *
-                         sizeof(tjob)); // temp es un array temporal para evitar
-                                        // errores con el array completo.
+      temp = realloc(job_list, job_counter * sizeof(tjob)); // temp es un array temporal para evitar
+                                                            // errores con el array completo.
       if (temp) {
         job_list = temp;
         // Inicializamos a null para que cuando se ejecute save_job, el realloc
@@ -308,18 +301,15 @@ int main(void) {
 
     if (line->ncommands > 1) { // Si hay más de un comando en la linea:
 
-      pipe_fd = malloc((line->ncommands - 1) *
-                       sizeof(int *)); // Array de punteros a enteros
+      pipe_fd = malloc((line->ncommands - 1) * sizeof(int *)); // Array de punteros a enteros
       if (!pipe_fd) {
         fprintf(stderr, "Error: Fallo al intentar reservar memoria para el "
                         "array de pipes (main)\n");
         exit(1);
       }
       for (i = 0; i < line->ncommands - 1; i++) {
-        pipe_fd[i] = malloc(
-            2 *
-            sizeof(int)); // Reservamos en cada posición del array 2 posiciones,
-                          // que representarán los fd del respectivo pipe
+        pipe_fd[i] = malloc(2 * sizeof(int)); // Reservamos en cada posición del array 2 posiciones,
+                                              // que representarán los fd del respectivo pipe
 
         if (!pipe_fd[i]) {
           fprintf(stderr, "Error: Fallo al intentar reservar memoria para el "
@@ -379,8 +369,7 @@ int main(void) {
     if (line->redirect_output != NULL) {
       char *filename = line->redirect_output;
 
-      fd = open(line->redirect_output, O_WRONLY | O_CREAT | O_TRUNC,
-                0666); // 0666 da permisos de lectura y escritura (rw-rw-rw-)
+      fd = open(line->redirect_output, O_WRONLY | O_CREAT | O_TRUNC, 0666); // 0666 da permisos de lectura y escritura (rw-rw-rw-)
 
       if (fd == -1) {
         fprintf(stderr, "%s: Error: %s\n", filename, strerror(errno));
