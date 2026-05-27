@@ -322,8 +322,6 @@ int main(void) {
       if (fd == -1) {
         fprintf(stderr, "%s: Error. %s\n", filename, strerror(errno));
 
-        // En caso de error restauramos los descriptores de fichero originales
-        // para la siguiente iteración
         restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
 
         // Liberamos el pid y pipe_fd ya que se van a volver a reservar en la
@@ -357,13 +355,7 @@ int main(void) {
       if (fd == -1) {
         fprintf(stderr, "%s: Error: %s\n", filename, strerror(errno));
 
-        dup2(stdin_copy, 0);
-        dup2(stdout_copy, 1);
-        dup2(stderr_copy, 2);
-
-        close(stdin_copy);
-        close(stdout_copy);
-        close(stderr_copy);
+        restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
 
         // Liberamos el pid y pipe_fd ya que se van a volver a reservar en la
         // siguiente iteracion del bucle
@@ -394,13 +386,7 @@ int main(void) {
       if (fd == -1) {
         fprintf(stderr, "%s: Error: %s\n", filename, strerror(errno));
 
-        dup2(stdin_copy, 0);
-        dup2(stdout_copy, 1);
-        dup2(stderr_copy, 2);
-
-        close(stdin_copy);
-        close(stdout_copy);
-        close(stderr_copy);
+        restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
 
         // Liberamos el pid y pipe_fd ya que se van a volver a reservar en la
         // siguiente iteracion del bucle
@@ -831,13 +817,7 @@ int main(void) {
     fflush(stderr);
 
     // Restauramos los descriptores de fichero de entrada,salida,error
-    dup2(stdin_copy, 0);
-    dup2(stdout_copy, 1);
-    dup2(stderr_copy, 2);
-
-    close(stdin_copy);
-    close(stdout_copy);
-    close(stderr_copy);
+    restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
 
     // Liberamos memoria
     free(pid);
