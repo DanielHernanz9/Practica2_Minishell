@@ -234,8 +234,6 @@ int main(void) {
   int found;
   int pos;
   int job_id;
-  int last;
-  pid_t job_pid;
   pid_t pid_to_kill;
   mode_t currentUmask; // mode_t es un tipo entero para la funcion umask
   char *arg;
@@ -476,11 +474,21 @@ int main(void) {
       clean_jobs_list();
       printf("msh> ");
       prompt = 1; // Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
-      free(pid);
+      
+      //Liberar pipes
+      if (line->ncommands > 1) {
+          // Bucle para liberar pipe_fd[i] y pipe_fd
+          for (i = 0; i < line->ncommands - 1; i++) {
+            free(pipe_fd[i]);
+          }
+          free(pipe_fd);
+        }
+      
+        free(pid);
       continue;
     } else if (strcmp(line->commands[0].argv[0], "bg") == 0) {
       found = 0;
-
+      j=0;
       while (!found && j < job_counter) {
         if ((job_list[j].state) == 1) {
           found++;
@@ -494,6 +502,15 @@ int main(void) {
         clean_jobs_list();
         printf("msh> ");
         prompt = 1;
+
+        if (line->ncommands > 1) {
+          // Bucle para liberar pipe_fd[i] y pipe_fd
+          for (i = 0; i < line->ncommands - 1; i++) {
+            free(pipe_fd[i]);
+          }
+          free(pipe_fd);
+        }
+
         free(pid);
         continue;
       }
@@ -513,6 +530,15 @@ int main(void) {
           clean_jobs_list();
           printf("msh> ");
           prompt = 1;
+
+          if (line->ncommands > 1) {
+          // Bucle para liberar pipe_fd[i] y pipe_fd
+          for (i = 0; i < line->ncommands - 1; i++) {
+            free(pipe_fd[i]);
+          }
+          free(pipe_fd);
+          }
+
           free(pid);
           continue;
         } else { // Hemos encontrado un job stopped
@@ -526,18 +552,25 @@ int main(void) {
         }
       } else {
         job_id = atoi(line->commands[0].argv[1]);
-        if (job_id - 1 < 0 || job_id - 1 >= job_counter) {
+        if (job_id - 1 < 0 || job_id - 1 >= job_counter || job_list[job_id - 1].state != 1) {
           fprintf(stderr, "Error: %s no es un valor válido como argumento de bg\n", line->commands[0].argv[1]);
           restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
           clean_jobs_list();
           printf("msh> ");
           prompt = 1;
+
+          if (line->ncommands > 1) {
+          // Bucle para liberar pipe_fd[i] y pipe_fd
+          for (i = 0; i < line->ncommands - 1; i++) {
+            free(pipe_fd[i]);
+          }
+          free(pipe_fd);
+          }
+          
           free(pid);
           continue;
         } else {
-          last = job_list[job_id - 1].nprocess - 1;
-          job_pid = job_list[job_id - 1].pid[last]; // Ultimo pid
-          kill(job_pid, SIGCONT);
+          kill(-(job_list[job_id - 1].pid[0]), SIGCONT); //Enviamos SIGCONT a todo el grupo de procesos
           job_list[job_id - 1].state = 0;
           printf("[%d] Running             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].name);
         }
@@ -548,6 +581,15 @@ int main(void) {
       printf("msh> ");
       prompt = 1; // Activar el modo prompt (Ahora va a esperar a que el usuario
                   // escriba, se queda esperando en while fgets...)
+
+      if (line->ncommands > 1) {
+      // Bucle para liberar pipe_fd[i] y pipe_fd
+      for (i = 0; i < line->ncommands - 1; i++) {
+        free(pipe_fd[i]);
+      }
+      free(pipe_fd);
+      }
+                      
       free(pid);
       continue;
     } else if (strcmp(line->commands[0].argv[0], "exit") == 0) { // Mandato exit
@@ -648,6 +690,15 @@ int main(void) {
       clean_jobs_list();
       printf("msh> ");
       prompt = 1;
+      
+      if (line->ncommands > 1) {
+        // Bucle para liberar pipe_fd[i] y pipe_fd
+        for (i = 0; i < line->ncommands - 1; i++) {
+          free(pipe_fd[i]);
+        }
+        free(pipe_fd);
+      }
+
       free(pid);
       continue;
     } 
@@ -659,6 +710,15 @@ int main(void) {
       clean_jobs_list();
       printf("msh> ");
       prompt = 1;
+      
+      if (line->ncommands > 1) {
+        // Bucle para liberar pipe_fd[i] y pipe_fd
+        for (i = 0; i < line->ncommands - 1; i++) {
+          free(pipe_fd[i]);
+        }
+        free(pipe_fd);
+      }
+
       free(pid);
       continue;
     }
@@ -878,5 +938,23 @@ int main(void) {
     // que escriba el usuario
     prompt = 1; // Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
   }
+
+  // LIMPIEZA FINAL (Si el usuario sale con Ctrl+D o EOF) 
+  free(buf);
+
+  if (job_list != NULL) {
+    for (i = 0; i < job_counter; i++) {
+      if (job_list[i].name != NULL) {
+        free(job_list[i].name);
+      }
+      if (job_list[i].pid != NULL) {
+        free(job_list[i].pid);
+      }
+    }
+    free(job_list);
+  }
+  
+  printf("\nSaliendo de la minishell...\n");
+
   return 0;
 } // Cierre del int main
