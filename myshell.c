@@ -223,7 +223,7 @@ void clean_jobs_list() {
 
 int main(void) {
   char *buf;                                    // Buffer utilizado para leer lineas por entrada estándar
-  int i, j, k, x;                               // Indices de for
+  int i, j, k, x, z;                               // Indices de for
   int fd, stdin_copy, stdout_copy, stderr_copy; // Copias de los descriptores de fichero de stdin, stdout y
                                                 // stderr para no perderlos en las redirecciones.
   int **pipe_fd;                                // Array de descriptores de fichero para pipes
@@ -731,7 +731,6 @@ int main(void) {
 
         // Liberamos la lista global de jobs
         if (job_list != NULL) {
-          int z;
           for (z = 0; z < job_counter; z++) { // Recorremos todos los trabajos de la lista, para liberar los atributos de cada job
 
             // Liberamos el string del nombre del job
@@ -766,7 +765,7 @@ int main(void) {
           setpgid(pid[i], pid[0]);
         }
       }
-    } // Cierre del for que recorre cada comando de la linea (El padre vuelve al
+    } // Cierre del for que recorre cada comando de la línea (El padre vuelve al
       // inicio y crea el siguiente hijo)
 
     // PROCESO PADRE, ningún proceso hijo puede llegar hasta aquí dado el exec y
