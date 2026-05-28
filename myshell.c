@@ -68,9 +68,10 @@ void restore_and_close_fds(int stdin_copy, int stdout_copy, int stderr_copy) {
 
 char *man_cd(tcommand *command) {
   char *cwd; // current working directory
+  char *home;
 
   if (command->argc < 2) {       // Si hemos recibido el mandato cd sin argumentos
-    char *home = getenv("HOME"); // Obtenemos el escritorio home
+    home = getenv("HOME"); // Obtenemos el escritorio home
 
     if (home == NULL) {
       fprintf(stderr, "cd: El directorio HOME no se encuentra\n");
@@ -152,6 +153,7 @@ void save_job(int job_c, tline *line, int new_state) {
 void clean_jobs_list() {
   int i, j, k, status, all_finished, any_stopped;
   pid_t result;
+  tjob *temp;
   j = 0;
 
   for (i = 0; i < job_counter; i++) {
@@ -214,7 +216,7 @@ void clean_jobs_list() {
     job_list = NULL;
     //Si quedan jobs activos, encogemos el array para que en este quepan justo los trabajos en ejecución, sin espacios vacíos
   } else {
-    tjob *temp = realloc(job_list, job_counter * sizeof(tjob));
+    temp = realloc(job_list, job_counter * sizeof(tjob));
     if (temp) {
       job_list = temp;
     }
@@ -227,6 +229,22 @@ int main(void) {
   int fd, stdin_copy, stdout_copy, stderr_copy; // Copias de los descriptores de fichero de stdin, stdout y
                                                 // stderr para no perderlos en las redirecciones.
   int **pipe_fd;                                // Array de descriptores de fichero para pipes
+  char *filename;
+  char *cwd;
+  int found;
+  int pos;
+  int job_id;
+  int last;
+  pid_t job_pid;
+  pid_t pid_to_kill;
+  mode_t currentUmask; // mode_t es un tipo entero para la funcion umask
+  char *arg;
+  int is_valid;
+  long newUmask;
+  int status;
+  int job_saved;
+  pid_t wpid;
+
   job_counter = 0;
   job_list = NULL;
   tjob *temp = NULL;
@@ -322,7 +340,7 @@ int main(void) {
 
     // Redirección de entrada
     if (line->redirect_input != NULL) {
-      char *filename = line->redirect_input;
+      filename = line->redirect_input;
 
       fd = open(line->redirect_input, O_RDONLY);
 
@@ -356,7 +374,7 @@ int main(void) {
     }
     // Redirección de salida
     if (line->redirect_output != NULL) {
-      char *filename = line->redirect_output;
+      filename = line->redirect_output;
 
       fd = open(line->redirect_output, O_WRONLY | O_CREAT | O_TRUNC, 0666); // 0666 da permisos de lectura y escritura (rw-rw-rw-)
 
@@ -387,7 +405,7 @@ int main(void) {
     }
     // Redirección de error
     if (line->redirect_error != NULL) {
-      char *filename = line->redirect_error;
+      filename = line->redirect_error;
 
       fd = open(line->redirect_error, O_WRONLY | O_CREAT | O_TRUNC, 0666);
 
@@ -419,7 +437,7 @@ int main(void) {
     // EJECUCIÓN DE LOS MANDATOS INTERNOS (cd, jobs, bg, exit, umask)
 
     if ((line->ncommands == 1) && (strcmp(line->commands[0].argv[0], "cd") == 0)) { // En este caso se tiene que ejecutar el mandato cd de forma interna (cd se ejecuta sin pipes por eso el número de mandatos debe ser 1)
-      char *cwd = man_cd(&line->commands[0]);
+      cwd = man_cd(&line->commands[0]);
       free(pid); // No vamos a llamar a ningun proceso hijo, liberamos el array
                  // de pid
 
@@ -461,7 +479,7 @@ int main(void) {
       free(pid);
       continue;
     } else if (strcmp(line->commands[0].argv[0], "bg") == 0) {
-      int found = 0;
+      found = 0;
 
       while (!found && j < job_counter) {
         if ((job_list[j].state) == 1) {
@@ -481,7 +499,6 @@ int main(void) {
       }
       if (line->commands[0].argc == 1) { // Si el usuario solo ha escrito bg, bg
                                          // reanuda el ultimo job stopped
-        int pos;
         pos = job_counter - 1;
         // Buscamos el último job stopped:
         while ((pos >= 0) && ((job_list[pos].state) == 0)) { // Mientras me queden trabajos en la lista y no estén stopped sigo buscando
@@ -508,7 +525,7 @@ int main(void) {
           printf("[%d] Running             %s\n", job_list[pos].id, job_list[pos].name);
         }
       } else {
-        int job_id = atoi(line->commands[0].argv[1]);
+        job_id = atoi(line->commands[0].argv[1]);
         if (job_id - 1 < 0 || job_id - 1 >= job_counter) {
           fprintf(stderr, "Error: %s no es un valor válido como argumento de bg\n", line->commands[0].argv[1]);
           restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
@@ -518,8 +535,8 @@ int main(void) {
           free(pid);
           continue;
         } else {
-          int last = job_list[job_id - 1].nprocess - 1;
-          pid_t job_pid = job_list[job_id - 1].pid[last]; // Ultimo pid
+          last = job_list[job_id - 1].nprocess - 1;
+          job_pid = job_list[job_id - 1].pid[last]; // Ultimo pid
           kill(job_pid, SIGCONT);
           job_list[job_id - 1].state = 0;
           printf("[%d] Running             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].name);
@@ -534,8 +551,6 @@ int main(void) {
       free(pid);
       continue;
     } else if (strcmp(line->commands[0].argv[0], "exit") == 0) { // Mandato exit
-      int i, j;
-      pid_t pid_to_kill;
 
       // Matamos los procesos de cada job que este en la lista de jobs
       for (i = 0; i < job_counter; i++) { // Matamos de cada job, cada proceso del job
@@ -579,7 +594,7 @@ int main(void) {
       // SOLO EN MODO OCTAL
 
       if (line->commands[0].argc == 1) { // Si el usuario solo ha puesto umask sin argumentos
-        mode_t currentUmask;             // mode_t es un tipo entero para la funcion umask
+        
 
         // La función umask establece un valor de umask nuevo y devuelve el
         // anterior Para poder obtener el valor de umask actual debemos hacer
@@ -597,8 +612,8 @@ int main(void) {
         printf("%04o\n", currentUmask);
 
       } else { // Un argumento o más:
-        char *arg = line->commands[0].argv[1];
-        int is_valid = 1;
+        arg = line->commands[0].argv[1];
+        is_valid = 1;
 
         //Comprobamos que el número este en formato octal (numeros entre el 0 y el 7 incluidos)
         for (x = 0; arg[x] != '\0'; x++) {
@@ -611,7 +626,7 @@ int main(void) {
         if (!is_valid) {
           fprintf(stderr, "Error: El argumento de umask debe ser un numero octal valido.\n");
         } else {
-          long newUmask = strtol(arg, NULL, 8);
+          newUmask = strtol(arg, NULL, 8);
           umask((mode_t)newUmask);
         }
       }
@@ -794,12 +809,9 @@ int main(void) {
     }
 
     if (!line->background) { // Si el proceso no se ejecuta en segundo plano, esperamos de forma bloqueante al hijo
-      int status;
-      int job_saved = 0; // Esta variable sirve para no guardar trabajos duplicados, ya que cuando se hace ctrl+z, la señal se envia
+      job_saved = 0; // Esta variable sirve para no guardar trabajos duplicados, ya que cuando se hace ctrl+z, la señal se envia
       // a todos los hijos y por tanto el bucle for de abajo haria tantos
       // waitpid como hijos haya
-      tjob *temp;
-      pid_t wpid;
 
       for (k = 0; k < line->ncommands; k++) {
         // Con status obtenemos como terminó el hijo
