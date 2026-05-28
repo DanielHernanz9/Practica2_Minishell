@@ -717,7 +717,12 @@ int main(void) {
             }
           }
         }
-        execvp(line->commands[i].filename, line->commands[i].argv);
+        if (line->commands[i].filename == NULL) {
+          fprintf(stderr, "%s: no se encuentra el mandato\n", line->commands[i].argv[0]);
+          exit(1);
+        } else {
+          execvp(line->commands[i].filename, line->commands[i].argv);
+        }
 
         // Si llegamos aqui ha ocurrido un error
         fprintf(stderr, "Error al ejecutar el mandato \n");
