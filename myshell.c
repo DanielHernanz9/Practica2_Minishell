@@ -939,7 +939,6 @@ int main(void) {
     prompt = 1; // Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
   }
 
-  // Liberamos memoria (Si el usuario sale con Ctrl+D o EOF) 
   free(buf);
 
   if (job_list != NULL) {
