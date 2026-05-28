@@ -18,18 +18,18 @@ typedef struct {
 } tjob;
 
 // VARIABLES GLOBALES
-tjob *job_list;      // Lista de jobs
-tline *line;         // Línea de comandos actual, contiene información sobre los
-                     // mandatos de la linea
-pid_t *pid;          // Array de pid que almacena los procesos en primer plano
-int job_counter;     // Contador que indica el número total de trabajos almacenados
-                     // en la lista de trabajos
-volatile int prompt; // Variable que me indica si estoy o no en el prompt (1=
-                     // Estamos esperando a que escriba el usuario 0= Se esta
-                     // ejecutando una serie de comandos de un job)
+tjob *job_list;  // Lista de jobs
+tline *line;     // Línea de comandos actual, contiene información sobre los mandatos de la linea
+pid_t *pid;      // Array de pid que almacena los procesos en primer plano
+int job_counter; // Contador que indica el número total de trabajos almacena en la lista de trabajos
 
+/*Variable que me indica si estoy o no en el prompt (1=
+Estamos esperando a que escriba el usuario 0= Se esta ejecutando una serie de comandos de un job)*/
+volatile int prompt;
 // MANEJADORES DE SEÑALES
-void sigchild_handler() { signal(SIGCHLD, sigchild_handler); }
+void sigchild_handler() {
+  signal(SIGCHLD, sigchild_handler);
+}
 
 void sigint_handler() {
 
@@ -70,7 +70,7 @@ char *man_cd(tcommand *command) {
   char *cwd; // current working directory
   char *home;
 
-  if (command->argc < 2) {       // Si hemos recibido el mandato cd sin argumentos
+  if (command->argc < 2) { // Si hemos recibido el mandato cd sin argumentos
     home = getenv("HOME"); // Obtenemos el escritorio home
 
     if (home == NULL) {
@@ -96,7 +96,7 @@ char *man_cd(tcommand *command) {
 
 void save_job(int job_c, tline *line, int new_state) {
   int total_len = 0;
-  int c, a, p;
+  int c, a, p; // Indices para bucles for
   pid_t *temp;
 
   // Añadimos el job a la lista de jobs
@@ -104,7 +104,7 @@ void save_job(int job_c, tline *line, int new_state) {
   job_list[job_c - 1].state = new_state;
   job_list[job_c - 1].nprocess = line->ncommands;
 
-  // Del job añadimos el número de procesos que tenga
+  // Reservamos memoria para almacenar el pid de los procesos, usando el número de procesos que tenga
   temp = realloc(job_list[job_c - 1].pid, line->ncommands * sizeof(pid_t));
 
   if (temp) {
@@ -189,32 +189,32 @@ void clean_jobs_list() {
       if (job_list[i].pid != NULL) {
         free(job_list[i].pid);
       }
-    } else { 
-      //Si hay al menos un proceso del job parado (stopped), ponemos el estado global del job como parado
+    } else {
+      // Si hay al menos un proceso del job parado (stopped), ponemos el estado global del job como parado
       if (any_stopped) {
         job_list[i].state = 1;
       }
 
-      //La variable j se queda aparcada en el hueco que dejó un muerto, 
-      // esperando para sobrescribirlo con el siguiente job vivo que encuentre 
-      // la variable i
+      // La variable j se queda aparcada en el hueco que dejó un muerto,
+      //  esperando para sobrescribirlo con el siguiente job vivo que encuentre
+      //  la variable i
       if (i != j) {
         job_list[j] = job_list[i];
       }
-      
-      //Actualizamos el número del job (se suma 1 a j porque j empieza en 0 y los jobs se cuentan desde el 1)
+
+      // Actualizamos el número del job (se suma 1 a j porque j empieza en 0 y los jobs se cuentan desde el 1)
       job_list[j].id = j + 1;
       j++;
     }
   }
 
-  job_counter = j; //en este punto j ha contado el número de trabajos que quedan activos
+  job_counter = j; // en este punto j ha contado el número de trabajos que quedan activos
   if (job_counter == 0) {
-    //Si no quedan jobs activos, se libera la memoria de la lista de jobs y se pone a NULL
+    // Si no quedan jobs activos, se libera la memoria de la lista de jobs y se pone a NULL
     if (job_list != NULL)
       free(job_list);
     job_list = NULL;
-    //Si quedan jobs activos, encogemos el array para que en este quepan justo los trabajos en ejecución, sin espacios vacíos
+    // Si quedan jobs activos, encogemos el array para que en este quepan justo los trabajos en ejecución, sin espacios vacíos
   } else {
     temp = realloc(job_list, job_counter * sizeof(tjob));
     if (temp) {
@@ -225,7 +225,7 @@ void clean_jobs_list() {
 
 int main(void) {
   char *buf;                                    // Buffer utilizado para leer lineas por entrada estándar
-  int i, j, k, x, z;                               // Indices de for
+  int i, j, k, x, z;                            // Indices de for
   int fd, stdin_copy, stdout_copy, stderr_copy; // Copias de los descriptores de fichero de stdin, stdout y
                                                 // stderr para no perderlos en las redirecciones.
   int **pipe_fd;                                // Array de descriptores de fichero para pipes
@@ -291,7 +291,7 @@ int main(void) {
 
     if (line->background) { // Si ejecutamos el proceso en background
 
-      //Incrementamos en 1 el número de trabajos vivos o en segundo plano
+      // Incrementamos en 1 el número de trabajos vivos o en segundo plano
       job_counter++;
 
       // Reservamos memoria para guardar el nuevo proceso en la lista de
@@ -474,21 +474,21 @@ int main(void) {
       clean_jobs_list();
       printf("msh> ");
       prompt = 1; // Activar el modo prompt (Ahora va a esperar a que el usuario escriba, se queda esperando en while fgets...)
-      
-      //Liberar pipes
+
+      // Liberar pipes
       if (line->ncommands > 1) {
-          // Bucle para liberar pipe_fd[i] y pipe_fd
-          for (i = 0; i < line->ncommands - 1; i++) {
-            free(pipe_fd[i]);
-          }
-          free(pipe_fd);
+        // Bucle para liberar pipe_fd[i] y pipe_fd
+        for (i = 0; i < line->ncommands - 1; i++) {
+          free(pipe_fd[i]);
         }
-      
-        free(pid);
+        free(pipe_fd);
+      }
+
+      free(pid);
       continue;
     } else if (strcmp(line->commands[0].argv[0], "bg") == 0) {
       found = 0;
-      j=0;
+      j = 0;
       while (!found && j < job_counter) {
         if ((job_list[j].state) == 1) {
           found++;
@@ -532,11 +532,11 @@ int main(void) {
           prompt = 1;
 
           if (line->ncommands > 1) {
-          // Bucle para liberar pipe_fd[i] y pipe_fd
-          for (i = 0; i < line->ncommands - 1; i++) {
-            free(pipe_fd[i]);
-          }
-          free(pipe_fd);
+            // Bucle para liberar pipe_fd[i] y pipe_fd
+            for (i = 0; i < line->ncommands - 1; i++) {
+              free(pipe_fd[i]);
+            }
+            free(pipe_fd);
           }
 
           free(pid);
@@ -560,17 +560,17 @@ int main(void) {
           prompt = 1;
 
           if (line->ncommands > 1) {
-          // Bucle para liberar pipe_fd[i] y pipe_fd
-          for (i = 0; i < line->ncommands - 1; i++) {
-            free(pipe_fd[i]);
+            // Bucle para liberar pipe_fd[i] y pipe_fd
+            for (i = 0; i < line->ncommands - 1; i++) {
+              free(pipe_fd[i]);
+            }
+            free(pipe_fd);
           }
-          free(pipe_fd);
-          }
-          
+
           free(pid);
           continue;
         } else {
-          kill(-(job_list[job_id - 1].pid[0]), SIGCONT); //Enviamos SIGCONT a todo el grupo de procesos
+          kill(-(job_list[job_id - 1].pid[0]), SIGCONT); // Enviamos SIGCONT a todo el grupo de procesos
           job_list[job_id - 1].state = 0;
           printf("[%d] Running             %s\n", job_list[job_id - 1].id, job_list[job_id - 1].name);
         }
@@ -583,13 +583,13 @@ int main(void) {
                   // escriba, se queda esperando en while fgets...)
 
       if (line->ncommands > 1) {
-      // Bucle para liberar pipe_fd[i] y pipe_fd
-      for (i = 0; i < line->ncommands - 1; i++) {
-        free(pipe_fd[i]);
+        // Bucle para liberar pipe_fd[i] y pipe_fd
+        for (i = 0; i < line->ncommands - 1; i++) {
+          free(pipe_fd[i]);
+        }
+        free(pipe_fd);
       }
-      free(pipe_fd);
-      }
-                      
+
       free(pid);
       continue;
     } else if (strcmp(line->commands[0].argv[0], "exit") == 0) { // Mandato exit
@@ -636,7 +636,6 @@ int main(void) {
       // SOLO EN MODO OCTAL
 
       if (line->commands[0].argc == 1) { // Si el usuario solo ha puesto umask sin argumentos
-        
 
         // La función umask establece un valor de umask nuevo y devuelve el
         // anterior Para poder obtener el valor de umask actual debemos hacer
@@ -657,14 +656,14 @@ int main(void) {
         arg = line->commands[0].argv[1];
         is_valid = 1;
 
-        //Comprobamos que el número este en formato octal (numeros entre el 0 y el 7 incluidos)
+        // Comprobamos que el número este en formato octal (numeros entre el 0 y el 7 incluidos)
         for (x = 0; arg[x] != '\0'; x++) {
           if (arg[x] < '0' || arg[x] > '7') {
             is_valid = 0;
             break;
           }
         }
-        
+
         if (!is_valid) {
           fprintf(stderr, "Error: El argumento de umask debe ser un numero octal valido.\n");
         } else {
@@ -682,15 +681,15 @@ int main(void) {
                   // escriba, se queda esperando en while fgets...)
       free(pid);
       continue;
-    } 
-    //Si se intenta ejecutar umask o cd dentro de una tubería mostramos un error
+    }
+    // Si se intenta ejecutar umask o cd dentro de una tubería mostramos un error
     else if ((strcmp(line->commands[0].argv[0], "umask") == 0) || (strcmp(line->commands[0].argv[0], "cd") == 0)) {
       fprintf(stderr, "No se puede ejecutar el mandato: %s usando pipes \n", line->commands[0].argv[0]);
       restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
       clean_jobs_list();
       printf("msh> ");
       prompt = 1;
-      
+
       if (line->ncommands > 1) {
         // Bucle para liberar pipe_fd[i] y pipe_fd
         for (i = 0; i < line->ncommands - 1; i++) {
@@ -701,8 +700,8 @@ int main(void) {
 
       free(pid);
       continue;
-    } 
-    //Si el mandato introducido no existe, mostramos un error (tokenize pone filename a NULL si no existe)
+    }
+    // Si el mandato introducido no existe, mostramos un error (tokenize pone filename a NULL si no existe)
     else if (line->commands[0].filename == NULL) {
       restore_and_close_fds(stdin_copy, stdout_copy, stderr_copy);
 
@@ -710,7 +709,7 @@ int main(void) {
       clean_jobs_list();
       printf("msh> ");
       prompt = 1;
-      
+
       if (line->ncommands > 1) {
         // Bucle para liberar pipe_fd[i] y pipe_fd
         for (i = 0; i < line->ncommands - 1; i++) {
@@ -723,7 +722,7 @@ int main(void) {
       continue;
     }
 
-    //EJECUCIÓN DEL RESTO DE MANDATOS (En caso de no ser uno interno)
+    // EJECUCIÓN DEL RESTO DE MANDATOS (En caso de no ser uno interno)
 
     // Creamos los pipes para la comunicación entre procesos del job
     for (j = 0; j < line->ncommands - 1; j++) {
@@ -738,16 +737,16 @@ int main(void) {
         fprintf(stderr, "Error al crear el proceso hijo");
       } else if (pid[i] == 0) { // Proceso hijo
 
-        //Se crea un grupo de procesos para el primer comando 
+        // Se crea un grupo de procesos para el primer comando
         if (i == 0) {
           setpgid(0, 0);
-        } 
-        //Para el resto de procesos del job se les asignan el grupo de procesos creado para el primer comando
-        else { 
+        }
+        // Para el resto de procesos del job se les asignan el grupo de procesos creado para el primer comando
+        else {
           setpgid(0, pid[0]);
         }
 
-        // Asignamos el comportamiento por defecto al Ctrl+C y Ctrl+Z (desactivado anteriormente para el padre 
+        // Asignamos el comportamiento por defecto al Ctrl+C y Ctrl+Z (desactivado anteriormente para el padre
         // para que la shell no se cierre/pause por error). Como el hijo hereda esa inmunidad al hacer fork,
         // usamos SIG_DFL para que este comando sí pueda ser cancelado o pausado por el usuario.
 
@@ -869,7 +868,7 @@ int main(void) {
     }
 
     if (!line->background) { // Si el proceso no se ejecuta en segundo plano, esperamos de forma bloqueante al hijo
-      job_saved = 0; // Esta variable sirve para no guardar trabajos duplicados, ya que cuando se hace ctrl+z, la señal se envia
+      job_saved = 0;         // Esta variable sirve para no guardar trabajos duplicados, ya que cuando se hace ctrl+z, la señal se envia
       // a todos los hijos y por tanto el bucle for de abajo haria tantos
       // waitpid como hijos haya
 
@@ -952,7 +951,7 @@ int main(void) {
     }
     free(job_list);
   }
-  
+
   printf("\nSaliendo de la minishell...\n");
 
   return 0;
